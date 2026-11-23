@@ -19,6 +19,11 @@ export type ErrorCode =
   | "profile_locked"
   | "account_exists"
   | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "unavailable"
+  | "duplicate_request"
+  | "invalid_transition"
   | "server_error";
 
 export function ok(data: Record<string, unknown> = {}, status = 200) {

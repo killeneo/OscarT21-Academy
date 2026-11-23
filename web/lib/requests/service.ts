@@ -1,0 +1,175 @@
+import type { PoolClient } from "pg";
+import { db } from "@/lib/auth/db";
+import { isUuid } from "./validate";
+import { nextStatus, type Actor, type RequestAction, type RequestStatus } from "./state";
+import type { RequestInput } from "./validate";
+
+export type ServiceError = "not_found" | "forbidden" | "unavailable" | "duplicate_request" | "invalid_transition";
+export type Result<T> = { ok: true; value: T } | { ok: false; error: ServiceError };
+
+export type RequestRow = {
+  id: string;
+  status: RequestStatus;
+  createdAt: Date;
+  updatedAt: Date;
+  helpDirection: string;
+  preferredFormat: "online" | "offline" | "any";
+  contactTime: string;
+  comment: string;
+  declineReason: string;
+  /** The other side: the specialist for a parent, the parent for a specialist. */
+  counterpartName: string;
+  specialistId: string;
+  /** Phone and name of the parent. Only ever filled for the addressed specialist. */
+  contactName: string | null;
+  contactPhone: string | null;
+};
+
+type Tx<T> = (client: PoolClient) => Promise<T>;
+
+async function transaction<T>(fn: Tx<T>): Promise<T> {
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    const value = await fn(client);
+    await client.query("COMMIT");
+    return value;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function categorySlugs(): Promise<Set<string>> {
+  const { rows } = await db().query<{ slug: string }>("SELECT slug FROM specialist_categories");
+  return new Set(rows.map((r) => r.slug));
+}
+
+/**
+ * Creates a request from a parent. Only parents may send one, only to a published profile that has an active owner
+ * (demo profiles have none and cannot answer). "Unavailable" covers every other case so hidden profiles are not
+ * revealed. One open request per parent and specialist is enforced by a unique index.
+ */
+export async function createRequest(parentUserId: string, input: RequestInput): Promise<Result<{ id: string }>> {
+  return transaction(async (client) => {
+    const { rows: profiles } = await client.query<{ id: string }>(
+      `SELECT p.id FROM specialist_profiles p JOIN users u ON u.id = p.user_id
+        WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND u.role = 'specialist' AND p.user_id <> $2::uuid`,
+      [input.specialistId, parentUserId],
+    );
+    if (!profiles[0]) return { ok: false as const, error: "unavailable" as const };
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO service_requests
+         (parent_user_id, specialist_profile_id, status, contact_name, contact_phone, help_direction, preferred_format, contact_time, comment)
+       VALUES ($1, $2, 'sent', $3, $4, $5, $6, $7, $8)
+       ON CONFLICT DO NOTHING
+       RETURNING id`,
+      [parentUserId, input.specialistId, input.contactName, input.contactPhone, input.helpDirection, input.preferredFormat, input.contactTime, input.comment],
+    );
+    const id = inserted.rows[0]?.id;
+    if (!id) return { ok: false as const, error: "duplicate_request" as const };
+    await client.query("INSERT INTO service_request_events (request_id, actor_user_id, from_status, to_status) VALUES ($1, $2, NULL, 'sent')", [id, parentUserId]);
+    return { ok: true as const, value: { id } };
+  });
+}
+
+/**
+ * Applies a status action. The actor is derived from ownership, never from the request body: the parent who owns the
+ * request, or the owner of the addressed specialist profile. Anyone else gets "not_found" (no existence leak).
+ */
+export async function applyAction(
+  userId: string,
+  requestId: string,
+  action: RequestAction,
+  reason: string,
+): Promise<Result<{ status: RequestStatus }>> {
+  if (!isUuid(requestId)) return { ok: false, error: "not_found" };
+  return transaction(async (client) => {
+    const { rows } = await client.query<{ status: RequestStatus; parent_user_id: string; specialist_user_id: string | null }>(
+      `SELECT r.status, r.parent_user_id, p.user_id AS specialist_user_id
+         FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+        WHERE r.id = $1::uuid FOR UPDATE OF r`,
+      [requestId],
+    );
+    const r = rows[0];
+    if (!r) return { ok: false as const, error: "not_found" as const };
+    const actor: Actor | null = r.parent_user_id === userId ? "parent" : r.specialist_user_id === userId ? "specialist" : null;
+    if (!actor) return { ok: false as const, error: "not_found" as const };
+    const to = nextStatus(action, actor, r.status);
+    if (!to) return { ok: false as const, error: "invalid_transition" as const };
+    await client.query(
+      "UPDATE service_requests SET status = $2::request_status, decline_reason = CASE WHEN $2::request_status = 'declined' THEN $3 ELSE decline_reason END, updated_at = now() WHERE id = $1",
+      [requestId, to, reason],
+    );
+    await client.query("INSERT INTO service_request_events (request_id, actor_user_id, from_status, to_status) VALUES ($1, $2, $3, $4)", [requestId, userId, r.status, to]);
+    return { ok: true as const, value: { status: to } };
+  });
+}
+
+const LIMIT = 100;
+
+/** The parent's own requests. The specialist's contact data is never selected. */
+export async function listForParent(userId: string): Promise<RequestRow[]> {
+  const { rows } = await db().query(
+    `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
+            r.decline_reason, p.display_name AS counterpart_name, p.id AS specialist_id
+       FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+      WHERE r.parent_user_id = $1 ORDER BY r.created_at DESC LIMIT ${LIMIT}`,
+    [userId],
+  );
+  return rows.map((r) => toRow(r, false));
+}
+
+/** Requests addressed to the specialist's own profile, with the contact data the parent entered in the form. */
+export async function listForSpecialist(userId: string): Promise<RequestRow[]> {
+  const { rows } = await db().query(
+    `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
+            r.decline_reason, r.contact_name, r.contact_phone, r.contact_name AS counterpart_name, p.id AS specialist_id
+       FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+      WHERE p.user_id = $1 ORDER BY r.created_at DESC LIMIT ${LIMIT}`,
+    [userId],
+  );
+  return rows.map((r) => toRow(r, true));
+}
+
+/** The parent's currently open request to this specialist, if any (used to replace the form with a status). */
+export async function openRequestId(parentUserId: string, specialistId: string): Promise<string | null> {
+  if (!isUuid(specialistId)) return null;
+  const { rows } = await db().query<{ id: string }>(
+    "SELECT id FROM service_requests WHERE parent_user_id = $1 AND specialist_profile_id = $2::uuid AND status IN ('sent', 'in_review', 'accepted') LIMIT 1",
+    [parentUserId, specialistId],
+  );
+  return rows[0]?.id ?? null;
+}
+
+/** Whether a profile can receive requests (published, with an active specialist owner). Demo profiles cannot. */
+export async function canReceiveRequests(specialistId: string): Promise<boolean> {
+  if (!isUuid(specialistId)) return false;
+  const { rows } = await db().query(
+    `SELECT 1 FROM specialist_profiles p JOIN users u ON u.id = p.user_id
+      WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND u.role = 'specialist'`,
+    [specialistId],
+  );
+  return rows.length === 1;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toRow(r: any, forSpecialist: boolean): RequestRow {
+  return {
+    id: r.id,
+    status: r.status,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    helpDirection: r.help_direction,
+    preferredFormat: r.preferred_format,
+    contactTime: r.contact_time,
+    comment: r.comment,
+    declineReason: r.decline_reason,
+    counterpartName: r.counterpart_name,
+    specialistId: r.specialist_id,
+    contactName: forSpecialist ? r.contact_name : null,
+    contactPhone: forSpecialist ? r.contact_phone : null,
+  };
+}

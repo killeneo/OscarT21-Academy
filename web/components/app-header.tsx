@@ -9,7 +9,7 @@ type Props = {
   brand: string;
   displayName: string;
   m: Messages;
-  current: "search" | "account" | "settings";
+  current: "search" | "requests" | "account" | "settings";
 };
 
 /** Header for the signed-in area: brand, section links, user name and log out. */
@@ -24,6 +24,9 @@ export function AppHeader({ lang, brand, displayName, m, current }: Props) {
         <nav aria-label={m.search.navLabel} className={styles.appNav}>
           <a href={`/${lang}`} aria-current={current === "search" ? "page" : undefined}>
             {m.search.navSearch}
+          </a>
+          <a href={`/${lang}/requests`} aria-current={current === "requests" ? "page" : undefined}>
+            {m.requests.nav}
           </a>
           <a href={`/${lang}/account`} aria-current={current === "account" ? "page" : undefined}>
             {m.search.navAccount}

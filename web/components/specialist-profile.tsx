@@ -3,9 +3,11 @@ import { Suspense } from "react";
 import { safeNextPath } from "@/lib/auth/http";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, localeNames, type Locale } from "@/lib/i18n";
-import { getSpecialistProfile, type SpecialistProfile } from "@/lib/search/specialists";
+import { canReceiveRequests, openRequestId } from "@/lib/requests/service";
+import { getSpecialistProfile, listCategories, type SpecialistProfile } from "@/lib/search/specialists";
 import { AppHeader } from "./app-header";
 import { ArrowIcon, AvatarFace, ShieldIcon } from "./icons";
+import { RequestForm } from "./request-form";
 import cabinet from "./cabinet.module.css";
 import search from "./search.module.css";
 import styles from "./profile.module.css";
@@ -40,6 +42,14 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
   const p = await getSpecialistProfile(id, user.id);
   // Unknown, unpublished (draft, in review, rejected, blocked) and malformed ids all look the same.
   if (!p) notFound();
+
+  // What the request area shows: the form for a parent who may send one, otherwise the reason why not.
+  const rq = m.requests;
+  const isParent = user.role === "parent";
+  const unverifiedEmail = user.email !== null && !user.emailVerified;
+  const receivable = p.isOwn ? false : await canReceiveRequests(p.id);
+  const openId = isParent && receivable ? await openRequestId(user.id, p.id) : null;
+  const categories = isParent && receivable && !openId && !unverifiedEmail ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
 
   const tone = TONES[p.displayName.length % TONES.length];
   const cityName = s.cities[p.city as keyof typeof s.cities] ?? p.city;
@@ -129,7 +139,26 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
                 <dd>{fill(pm.agesRange, { from: p.ageMin, to: p.ageMax })}</dd>
               </div>
             </dl>
-            <p className={cabinet.muted}>{pm.contactSoon}</p>
+            {p.isOwn ? null : (
+              <section aria-labelledby="request-title" style={{ marginTop: 24 }}>
+                <h2 id="request-title" className={cabinet.cardTitle}>
+                  {rq.form.title}
+                </h2>
+                {!isParent ? (
+                  <p className={cabinet.muted}>{rq.form.parentOnly}</p>
+                ) : !receivable ? (
+                  <p className={cabinet.muted}>{rq.form.demo}</p>
+                ) : openId ? (
+                  <p className={cabinet.muted}>
+                    {rq.form.openExists} <a href={`/${lang}/requests`}>{rq.form.myRequests}</a>
+                  </p>
+                ) : unverifiedEmail ? (
+                  <p className={cabinet.muted}>{rq.form.unverified}</p>
+                ) : (
+                  <RequestForm lang={lang} m={rq} specialistId={p.id} categories={categories} defaultDirection={p.category} defaultName={user.displayName} />
+                )}
+              </section>
+            )}
             {p.isOwn ? (
               <a href={`/${lang}/settings`} className={cabinet.linkAll}>
                 {pm.editOwn} <ArrowIcon className={cabinet.arrow} />
