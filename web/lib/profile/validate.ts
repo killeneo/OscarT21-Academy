@@ -14,7 +14,10 @@ export type SpecialistInput = {
   ageMax: number;
   headline: string;
   bio: string;
-  submit: boolean;
+  /** Questionnaire basis of the qualification check (TZ 6, stage 1). Optional in a draft, required to send it. */
+  education: string;
+  workplace: string;
+  qualification: string;
 };
 export type ParentInput = { city: string };
 export type OrganizationInput = { name: string; orgType: "school" | "center" | "ngo" | "other"; city: string };
@@ -37,6 +40,9 @@ function text(value: unknown, min: number, max: number): string | null {
 }
 
 export const BIO_MAX = 2000;
+export const EDUCATION_MAX = 500;
+export const WORKPLACE_MAX = 200;
+export const QUALIFICATION_MAX = 1000;
 
 /**
  * Multi-line free text ("about me"): line breaks are kept (at most one empty line in a row), every other control
@@ -85,8 +91,12 @@ export function parseOnboarding(role: Role, body: Record<string, unknown>, isCit
     const ageMax = int(body.ageMax, 0, 18);
     const headline = body.headline === undefined || body.headline === "" ? "" : text(body.headline, 1, 200);
     const bio = multilineText(body.bio, BIO_MAX);
+    const education = multilineText(body.education, EDUCATION_MAX);
+    const workplace = body.workplace === undefined || body.workplace === "" ? "" : text(body.workplace, 0, WORKPLACE_MAX);
+    const qualification = multilineText(body.qualification, QUALIFICATION_MAX);
     if (
       !displayName || !category || headline === null || bio === null ||
+      education === null || workplace === null || qualification === null ||
       formats.length === 0 || !formats.every((f) => f === "online" || f === "offline") ||
       priceFrom === null || priceTo === null || priceTo < priceFrom ||
       experienceYears === null || ageMin === null || ageMax === null || ageMax < ageMin
@@ -98,7 +108,7 @@ export function parseOnboarding(role: Role, body: Record<string, unknown>, isCit
       role,
       data: {
         displayName, category, city, formats: formats as SpecialistInput["formats"],
-        priceFrom, priceTo, experienceYears, ageMin, ageMax, headline, bio, submit: body.submit === true,
+        priceFrom, priceTo, experienceYears, ageMin, ageMax, headline, bio, education, workplace, qualification,
       },
     };
   }

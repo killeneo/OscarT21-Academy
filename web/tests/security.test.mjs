@@ -109,6 +109,17 @@ const categorySlug = async () => (await db.query("SELECT slug FROM specialist_ca
 describe("security (black-box)", { skip: !up || !db ? "server or database not reachable" : false }, () => {
   beforeEach(resetLimits); // each test starts with fresh rate-limit counters (10 sign-ups/hour per IP would otherwise trip)
   after(async () => {
+    // Profiles survive their user (ON DELETE SET NULL), so test profiles and their uploaded files go first.
+    const testProfiles = "SELECT p.id FROM specialist_profiles p JOIN users u ON u.id = p.user_id WHERE u.email LIKE $1";
+    const docs = await db.query(`SELECT id FROM verification_documents WHERE specialist_profile_id IN (${testProfiles})`, [`%@${DOMAIN}`]);
+    const { rm } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const dir = process.env.DOCUMENT_STORAGE_DIR?.trim() || fileURLToPath(new URL("../.data/documents/", import.meta.url));
+    for (const d of docs.rows) await rm(join(dir, d.id), { force: true });
+    await db.query(`DELETE FROM specialist_profiles WHERE id IN (${testProfiles})`, [`%@${DOMAIN}`]);
+    await db.query("DELETE FROM specialist_categories WHERE slug LIKE 'sectest\\_%'");
+    await db.query("DELETE FROM audit_events WHERE target_user_id IN (SELECT id FROM users WHERE email LIKE $1) OR details ->> 'slug' LIKE 'sectest\\_%'", [`%@${DOMAIN}`]);
     await db.query("DELETE FROM users WHERE email LIKE $1 OR email LIKE 'sectest-%@gmail.com'", [`%@${DOMAIN}`]);
     await db.query("DELETE FROM signup_requests WHERE email LIKE $1 OR email LIKE 'sectest-%@gmail.com'", [`%@${DOMAIN}`]);
     await globalThis.__authPool?.end(); // pool of lib/auth/db.ts, used by the account-linking test
@@ -744,13 +755,16 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       const spec = await unverified(uniq(), { role: "specialist" });
       const p = { displayName: "Spec", category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
       assert.equal((await post("/api/profile/onboarding", { ...p, submit: false }, { cookie: spec.session })).status, 200, "draft");
-      const refused = await post("/api/profile/onboarding", { ...p, submit: true }, { cookie: spec.session });
+      // The questionnaire route only ever saves a draft, whatever the body says.
+      assert.equal((await post("/api/profile/onboarding", { ...p, submit: true }, { cookie: spec.session })).status, 200);
+      const refused = await post("/api/verification/submit", {}, { cookie: spec.session });
       assert.equal(refused.status, 403);
       assert.equal(refused.json?.error?.code, "email_unverified");
       const status = await db.query("SELECT verification_status FROM specialist_profiles WHERE user_id = (SELECT id FROM users WHERE email = $1)", [spec.email]);
       assert.equal(status.rows[0].verification_status, "draft");
       await verifyEmail(spec.email);
-      assert.equal((await post("/api/profile/onboarding", { ...p, submit: true }, { cookie: spec.session })).status, 200, "after confirmation");
+      const after = await post("/api/verification/submit", {}, { cookie: spec.session });
+      assert.equal(after.json?.error?.code, "verification_incomplete", "after confirmation the pre-check runs (no documents yet)");
 
       const org = await unverified(uniq(), { role: "organization" });
       const o = { name: "Test School", orgType: "school", city: "tashkent" };
@@ -849,6 +863,336 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal(await backHref("/ru/specialists?city=tashkent&page=2"), "/ru/specialists?city=tashkent&amp;page=2");
       for (const evil of ["https://evil.example", "//evil.example", "/\\evil.example", "/api/auth/logout", "javascript:alert(1)"]) {
         assert.equal(await backHref(evil), "/ru", evil);
+      }
+    });
+  });
+
+  describe("qualification documents and moderation", () => {
+    const pdf = (extra = "") => Buffer.from(`%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% ${randomBytes(8).toString("hex")} ${extra}\n%%EOF\n`, "latin1");
+    const png = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(32)]);
+    const owner = "(SELECT id FROM users WHERE email = $1)";
+
+    /** Raw-body upload, as the documents page sends it. */
+    async function upload(cookie, body, { kind = "diploma", name = "diploma.pdf", origin = BASE, headers = {} } = {}) {
+      const res = await fetch(`${BASE}/api/verification/documents`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { "Content-Type": "application/octet-stream", "X-Document-Kind": kind, "X-File-Name": encodeURIComponent(name), ...(origin ? { Origin: origin } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
+        body,
+      });
+      return { status: res.status, json: await res.json().catch(() => null) };
+    }
+    const download = (id, cookie) => fetch(`${BASE}/api/verification/documents/${id}`, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
+
+    /** A signed-in specialist with a complete questionnaire (draft). */
+    async function specialist(extra = {}) {
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: `Spec ${randomBytes(4).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12, education: "TSPU, 2015", workplace: "School 5", qualification: "ABA course", ...extra };
+      const saved = await post("/api/profile/onboarding", p, { cookie: spec.session });
+      assert.equal(saved.status, 200, saved.text);
+      const profileId = (await db.query(`SELECT id FROM specialist_profiles WHERE user_id = ${owner}`, [spec.email])).rows[0].id;
+      return { ...spec, profileId, name: p.displayName, p };
+    }
+    /** A specialist whose questionnaire and diploma are waiting for a moderator. */
+    async function submitted() {
+      const spec = await specialist();
+      assert.equal((await upload(spec.session, pdf())).status, 201);
+      const res = await post("/api/verification/submit", {}, { cookie: spec.session });
+      assert.equal(res.status, 200, res.text);
+      return spec;
+    }
+    async function moderator() {
+      const r = await register();
+      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [r.email]);
+      return r;
+    }
+    const profileRow = async (id) => (await db.query("SELECT verification_status, is_published FROM specialist_profiles WHERE id = $1", [id])).rows[0];
+    const decide = (id, body, cookie, origin) => post(`/api/moderation/specialists/${id}`, body, { cookie, origin });
+    const looksMissing = async (res) => res.status === 404 || (res.status === 200 && (await res.text()).includes("This page could not be found"));
+
+    test("uploads need a session, the specialist role, a same-origin request and an own profile", async () => {
+      assert.equal((await upload(null, pdf())).status, 401);
+      const parent = await register();
+      assert.equal((await upload(parent.session, pdf())).status, 403);
+      const fresh = await register(uniq(), { role: "specialist" });
+      assert.equal((await upload(fresh.session, pdf())).status, 404, "no questionnaire yet");
+      const spec = await specialist();
+      for (const origin of [null, "https://evil.example"]) assert.equal((await upload(spec.session, pdf(), { origin })).status, 403, String(origin));
+      assert.equal((await upload(spec.session, pdf(), { kind: "passport" })).status, 400);
+      assert.equal((await upload(spec.session, Buffer.alloc(0))).status, 400);
+      assert.equal((await db.query("SELECT 1 FROM verification_documents WHERE specialist_profile_id = $1", [spec.profileId])).rowCount, 0);
+    });
+
+    test("only real PDF, JPEG and PNG files are kept; oversize, active PDFs, duplicates and the limit are refused", async () => {
+      const spec = await specialist();
+      const svg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
+      const bad = await upload(spec.session, svg, { name: "scan.pdf" });
+      assert.equal(bad.status, 415);
+      assert.equal(bad.json?.error?.code, "unsupported_file");
+      assert.equal((await upload(spec.session, Buffer.from("<html><script>alert(1)</script>"), { name: "a.png" })).status, 415);
+      const active = await upload(spec.session, pdf("<< /S /JavaScript /JS (app.alert(1)) >>"));
+      assert.equal(active.json?.error?.code, "active_content");
+      const big = await upload(spec.session, Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(10 * 1024 * 1024)]));
+      assert.equal(big.status, 413);
+
+      const file = pdf();
+      const ok = await upload(spec.session, file, { name: "../../Диплом <b>.pdf" });
+      assert.equal(ok.status, 201);
+      const row = (await db.query("SELECT file_name, mime_type FROM verification_documents WHERE id = $1", [ok.json.id])).rows[0];
+      assert.deepEqual(row, { file_name: "Диплом b.pdf", mime_type: "application/pdf" });
+      assert.equal((await upload(spec.session, file)).json?.error?.code, "duplicate_document");
+      for (let i = 0; i < 9; i++) assert.equal((await upload(spec.session, png(), { kind: "certificate", name: `c${i}.png` })).status, 201);
+      assert.equal((await upload(spec.session, png(), { kind: "certificate" })).json?.error?.code, "too_many_documents");
+    });
+
+    test("documents are private: only the owner and moderators can download them, and every access is logged", async () => {
+      const spec = await specialist();
+      const id = (await upload(spec.session, pdf(), { name: "Диплом.pdf" })).json.id;
+      const own = await download(id, spec.session);
+      assert.equal(own.status, 200);
+      assert.match(own.headers.get("content-disposition") ?? "", /^attachment;/);
+      assert.equal(own.headers.get("x-content-type-options"), "nosniff");
+      assert.match(own.headers.get("content-security-policy") ?? "", /sandbox/);
+      assert.match(own.headers.get("cache-control") ?? "", /no-store/);
+      assert.ok((await own.text()).startsWith("%PDF-"));
+
+      const other = await specialist();
+      const parent = await register();
+      assert.equal((await download(id, other.session)).status, 404, "another specialist");
+      assert.equal((await download(id, parent.session)).status, 404, "a parent");
+      assert.equal((await download(id)).status, 401);
+      for (const bad of ["00000000-0000-4000-8000-000000000000", "abc", "..%2F..%2Fetc%2Fpasswd"]) assert.equal((await download(bad, spec.session)).status, 404, bad);
+      const mod = await moderator();
+      assert.equal((await download(id, mod.session)).status, 200);
+      const views = await db.query("SELECT actor_user_id FROM document_access_log WHERE document_id = $1 AND action = 'view'", [id]);
+      assert.equal(views.rowCount, 2, "owner + moderator; refused reads are not served");
+
+      // Someone else's document cannot be deleted, and the attempt looks like an unknown id.
+      const del = await fetch(`${BASE}/api/verification/documents/${id}`, { method: "DELETE", headers: { Origin: BASE, Cookie: other.session } });
+      assert.equal(del.status, 404);
+      const crossSite = await fetch(`${BASE}/api/verification/documents/${id}`, { method: "DELETE", headers: { Origin: "https://evil.example", Cookie: spec.session } });
+      assert.equal(crossSite.status, 403);
+      const mine = await fetch(`${BASE}/api/verification/documents/${id}`, { method: "DELETE", headers: { Origin: BASE, Cookie: spec.session } });
+      assert.equal(mine.status, 200);
+      assert.equal((await download(id, spec.session)).status, 404);
+      assert.equal((await db.query("SELECT 1 FROM document_access_log WHERE document_id = $1 AND action = 'delete'", [id])).rowCount, 1, "the log outlives the document");
+    });
+
+    test("sending runs the pre-check; afterwards the questionnaire basis and the documents are locked", async () => {
+      const spec = await specialist({ qualification: "" });
+      await upload(spec.session, png(), { kind: "certificate" });
+      const refused = await post("/api/verification/submit", {}, { cookie: spec.session });
+      assert.equal(refused.status, 422);
+      assert.deepEqual(refused.json?.error?.missing?.sort(), ["diploma_present", "required_fields"]);
+      assert.equal((await profileRow(spec.profileId)).verification_status, "draft");
+
+      const docId = (await upload(spec.session, pdf())).json.id;
+      assert.equal((await post("/api/profile/onboarding", { ...spec.p, qualification: "ABA course" }, { cookie: spec.session })).status, 200);
+      const sent = await post("/api/verification/submit", {}, { cookie: spec.session });
+      assert.equal(sent.status, 200, sent.text);
+      assert.deepEqual(await profileRow(spec.profileId), { verification_status: "awaiting_moderation", is_published: false });
+      const events = await db.query("SELECT from_status, to_status, actor_user_id IS NULL AS system, details IS NOT NULL AS report FROM verification_events WHERE specialist_profile_id = $1 ORDER BY id", [spec.profileId]);
+      assert.deepEqual(events.rows.map((e) => `${e.from_status}>${e.to_status}:${e.system ? "system" : "user"}${e.report ? "+report" : ""}`), [
+        "draft>submitted:user", "submitted>auto_check:system", "auto_check>awaiting_moderation:system+report",
+      ]);
+
+      assert.equal((await post("/api/verification/submit", {}, { cookie: spec.session })).status, 409, "not twice");
+      assert.equal((await upload(spec.session, pdf())).status, 409, "no uploads in review");
+      const del = await fetch(`${BASE}/api/verification/documents/${docId}`, { method: "DELETE", headers: { Origin: BASE, Cookie: spec.session } });
+      assert.equal(del.status, 409, "no deletions in review");
+      await post("/api/profile/onboarding", { ...spec.p, education: "Changed", qualification: "Changed", headline: "New headline" }, { cookie: spec.session });
+      const row = (await db.query("SELECT education, qualification, headline FROM specialist_profiles WHERE id = $1", [spec.profileId])).rows[0];
+      assert.deepEqual(row, { education: "TSPU, 2015", qualification: "ABA course", headline: "New headline" });
+      const parent = await register();
+      assert.equal((await post("/api/verification/submit", {}, { cookie: parent.session })).status, 403);
+      assert.equal((await post("/api/verification/submit", {}, { cookie: spec.session, origin: "https://evil.example" })).status, 403);
+    });
+
+    test("only moderators decide, nobody decides on their own profile, and decisions other than approval need a reason", async () => {
+      const spec = await submitted();
+      const parent = await register();
+      assert.equal((await decide(spec.profileId, { action: "approve" }, parent.session)).status, 404);
+      assert.equal((await decide(spec.profileId, { action: "approve" }, spec.session)).status, 404, "the specialist cannot approve themselves");
+      assert.equal((await decide(spec.profileId, { action: "approve" })).status, 401);
+      assert.equal((await profileRow(spec.profileId)).verification_status, "awaiting_moderation");
+
+      const mod = await moderator();
+      assert.equal((await decide(spec.profileId, { action: "approve" }, mod.session, "https://evil.example")).status, 403);
+      assert.equal((await decide(spec.profileId, { action: "reject", reason: "   " }, mod.session)).json?.error?.code, "reason_required");
+      assert.equal((await decide(spec.profileId, { action: "publish" }, mod.session)).status, 400);
+      assert.equal((await decide(spec.profileId, { action: "reject", reason: "x".repeat(1001) }, mod.session)).status, 400);
+      const ok = await decide(spec.profileId, { action: "approve", verification_status: "blocked" }, mod.session);
+      assert.equal(ok.status, 200, ok.text);
+      assert.deepEqual(await profileRow(spec.profileId), { verification_status: "confirmed", is_published: true });
+      assert.equal((await decide(spec.profileId, { action: "approve" }, mod.session)).status, 409, "not twice");
+      const last = (await db.query("SELECT actor_user_id, from_status, to_status FROM verification_events WHERE specialist_profile_id = $1 ORDER BY id DESC LIMIT 1", [spec.profileId])).rows[0];
+      const modId = (await db.query("SELECT id FROM users WHERE email = $1", [mod.email])).rows[0].id;
+      assert.deepEqual(last, { actor_user_id: modId, from_status: "awaiting_moderation", to_status: "confirmed" });
+
+      // A specialist who later becomes a moderator cannot decide on the own profile.
+      const turncoat = await submitted();
+      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [turncoat.email]);
+      assert.equal((await decide(turncoat.profileId, { action: "approve" }, turncoat.session)).status, 404);
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/moderation/${turncoat.profileId}`, { headers: { Cookie: turncoat.session } })));
+    });
+
+    test("asking for documents hides the profile, shows the reason (escaped) and lets the specialist send again", async () => {
+      const spec = await submitted();
+      const mod = await moderator();
+      assert.equal((await decide(spec.profileId, { action: "approve" }, mod.session)).status, 200);
+      const reason = "Please add the <b>diploma</b> supplement";
+      assert.equal((await decide(spec.profileId, { action: "request_documents", reason }, mod.session)).status, 200);
+      assert.deepEqual(await profileRow(spec.profileId), { verification_status: "needs_documents", is_published: false });
+      const html = await (await fetch(`${BASE}/ru/verification`, { headers: { Cookie: spec.session } })).text();
+      assert.ok(html.includes("Please add the &lt;b&gt;diploma&lt;/b&gt; supplement"), "the reason is shown and escaped");
+      assert.equal((await upload(spec.session, png(), { kind: "training" })).status, 201);
+      assert.equal((await post("/api/verification/submit", {}, { cookie: spec.session })).status, 200);
+      assert.equal((await profileRow(spec.profileId)).verification_status, "awaiting_moderation");
+    });
+
+    test("moderation pages are for staff only and never show contact data", async () => {
+      const spec = await submitted();
+      const parent = await register();
+      for (const path of ["/ru/moderation", `/ru/moderation/${spec.profileId}`]) {
+        const anon = await fetch(BASE + path, { redirect: "manual" });
+        assert.ok([303, 307, 308].includes(anon.status) || (anon.status === 200 && (await anon.text()).includes("/ru/login")), `${path} anon -> ${anon.status}`);
+        assert.ok(await looksMissing(await fetch(BASE + path, { headers: { Cookie: parent.session } })), `${path} parent`);
+        assert.ok(await looksMissing(await fetch(BASE + path, { headers: { Cookie: spec.session } })), `${path} specialist`);
+      }
+      const mod = await moderator();
+      const queue = await (await fetch(`${BASE}/ru/moderation`, { headers: { Cookie: mod.session } })).text();
+      assert.ok(queue.includes(spec.name), "the submitted profile is in the queue");
+      const page = await (await fetch(`${BASE}/ru/moderation/${spec.profileId}`, { headers: { Cookie: mod.session } })).text();
+      assert.ok(page.includes(spec.name) && page.includes("TSPU, 2015"));
+      assert.ok(!page.includes(spec.email), "no e-mail on the moderation page");
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/moderation/not-a-uuid`, { headers: { Cookie: mod.session } })));
+    });
+
+    test("the database refuses a public profile that no moderator confirmed", async () => {
+      const spec = await submitted();
+      await assert.rejects(
+        db.query("UPDATE specialist_profiles SET is_published = true WHERE id = $1", [spec.profileId]),
+        (err) => err.code === "23514",
+      );
+    });
+  });
+
+  describe("administration panel", () => {
+    const letters = () => [...randomBytes(8)].map((b) => String.fromCharCode(97 + (b % 26))).join("");
+    async function withRole(role) {
+      const r = await register();
+      await db.query("UPDATE users SET role = $2 WHERE email = $1", [r.email, role]);
+      return r;
+    }
+    const userId = async (email) => (await db.query("SELECT id FROM users WHERE email = $1", [email])).rows[0].id;
+    const setStatus = (id, body, cookie, origin) => post(`/api/admin/users/${id}/status`, body, { cookie, origin });
+    const looksMissing = async (res) => res.status === 404 || (res.status === 200 && (await res.text()).includes("This page could not be found"));
+
+    /** A confirmed, published specialist (moderation itself is covered by its own tests). */
+    async function publishedSpecialist() {
+      const spec = await register(uniq(), { role: "specialist" });
+      const name = `Zq ${letters()}`;
+      const p = { displayName: name, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      return { ...spec, name, profileId: rows[0].id, p };
+    }
+
+    test("the administration API answers only administrators; everyone else gets 404", async () => {
+      const target = await register();
+      const id = await userId(target.email);
+      for (const role of ["parent", "specialist", "organization", "moderator"]) {
+        const r = await withRole(role);
+        assert.equal((await setStatus(id, { action: "suspend", reason: "x" }, r.session)).status, 404, role);
+        assert.equal((await post("/api/admin/categories", { slug: "x", name: { ru: "X" }, sortOrder: 1, isActive: true }, { cookie: r.session })).status, 404, role);
+        assert.equal((await post(`/api/admin/categories/${await categorySlug()}`, { name: { ru: "Hacked" }, sortOrder: 1, isActive: false }, { cookie: r.session })).status, 404, role);
+      }
+      assert.equal((await setStatus(id, { action: "suspend", reason: "x" })).status, 401);
+      const admin = await withRole("admin");
+      assert.equal((await setStatus(id, { action: "suspend", reason: "x" }, admin.session, "https://evil.example")).status, 403);
+      assert.equal((await db.query("SELECT status FROM users WHERE id = $1", [id])).rows[0].status, "active");
+    });
+
+    test("suspension ends sessions, refuses sign-in and hides the specialist; reactivation restores; both are audited", async () => {
+      const spec = await publishedSpecialist();
+      const admin = await withRole("admin");
+      const viewer = await register();
+      const id = await userId(spec.email);
+      // The search box echoes the query, so look for the card's link, not the name.
+      const listed = async () => (await (await fetch(`${BASE}/ru/specialists?q=${encodeURIComponent(spec.name)}&verified=0`, { headers: { Cookie: viewer.session } })).text()).includes(`/ru/specialists/${spec.profileId}`);
+      assert.equal(await listed(), true);
+
+      assert.equal((await setStatus(id, { action: "suspend", reason: "  " }, admin.session)).json?.error?.code, "reason_required");
+      const done = await setStatus(id, { action: "suspend", reason: "Spam in requests", role: "admin" }, admin.session);
+      assert.equal(done.status, 200, done.text);
+      assert.equal((await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: spec.session } })).status, 401, "sessions end at once");
+      const login = await post("/api/auth/login", { email: spec.email, password: PASSWORD });
+      assert.equal(login.json?.error?.code, "account_suspended");
+      assert.equal(await listed(), false, "a suspended specialist leaves the catalog");
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/specialists/${spec.profileId}`, { headers: { Cookie: viewer.session } })), "and the profile page");
+      assert.equal((await db.query("SELECT role FROM users WHERE id = $1", [id])).rows[0].role, "specialist", "no mass assignment");
+      assert.equal((await setStatus(id, { action: "suspend", reason: "again" }, admin.session)).status, 409);
+
+      assert.equal((await setStatus(id, { action: "reactivate" }, admin.session)).status, 200);
+      assert.equal(await listed(), true, "back in the catalog without a new moderation");
+      const audit = await db.query("SELECT action, actor_user_id, details ->> 'reason' AS reason FROM audit_events WHERE target_user_id = $1 ORDER BY id", [id]);
+      const adminId = await userId(admin.email);
+      assert.deepEqual(audit.rows, [
+        { action: "user.suspended", actor_user_id: adminId, reason: "Spam in requests" },
+        { action: "user.reactivated", actor_user_id: adminId, reason: "" },
+      ]);
+    });
+
+    test("administrators cannot suspend themselves or other administrators", async () => {
+      const admin = await withRole("admin");
+      const other = await withRole("admin");
+      assert.equal((await setStatus(await userId(admin.email), { action: "suspend", reason: "x" }, admin.session)).status, 403);
+      assert.equal((await setStatus(await userId(other.email), { action: "suspend", reason: "x" }, admin.session)).status, 403);
+      for (const bad of ["00000000-0000-4000-8000-000000000000", "not-a-uuid"]) assert.equal((await setStatus(bad, { action: "suspend", reason: "x" }, admin.session)).status, 404, bad);
+      assert.equal((await setStatus(await userId(other.email), { action: "delete" }, admin.session)).status, 400);
+    });
+
+    test("categories: created and hidden by administrators; a hidden one is not offered anew but stays on profiles", async () => {
+      const admin = await withRole("admin");
+      const slug = `sectest_${letters()}`;
+      const body = { slug, name: { ru: "Тестовая категория", en: "<b>Test</b>" }, sortOrder: 5000, isActive: true };
+      assert.equal((await post("/api/admin/categories", body, { cookie: admin.session })).status, 201);
+      assert.equal((await post("/api/admin/categories", body, { cookie: admin.session })).json?.error?.code, "already_exists");
+      assert.equal((await post("/api/admin/categories", { ...body, slug: "Bad-Slug" }, { cookie: admin.session })).status, 400);
+      assert.deepEqual((await db.query("SELECT name, is_active FROM specialist_categories WHERE slug = $1", [slug])).rows[0], { name: { ru: "Тестовая категория", en: "<b>Test</b>" }, is_active: true });
+
+      // A specialist picks it while it is active, then it is hidden.
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: "Spec", category: slug, headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      assert.equal((await post(`/api/admin/categories/${slug}`, { name: { ru: "Скрытая" }, sortOrder: 5000, isActive: false }, { cookie: admin.session })).status, 200);
+      assert.equal((await post(`/api/admin/categories/no_such_${letters()}`, { name: { ru: "X" }, sortOrder: 1, isActive: true }, { cookie: admin.session })).status, 404);
+
+      assert.equal((await post("/api/profile/onboarding", { ...p, headline: "Still mine" }, { cookie: spec.session })).status, 200, "the profile keeps it");
+      const newcomer = await register(uniq(), { role: "specialist" });
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: newcomer.session })).status, 400, "not offered to new profiles");
+      const catalog = await (await fetch(`${BASE}/ru/specialists`, { headers: { Cookie: newcomer.session } })).text();
+      assert.ok(!catalog.includes("Скрытая"), "not in the catalog filters");
+      const audit = await db.query("SELECT action FROM audit_events WHERE details ->> 'slug' = $1 ORDER BY id", [slug]);
+      assert.deepEqual(audit.rows.map((r) => r.action), ["category.created", "category.updated"]);
+    });
+
+    test("administration pages are for administrators only", async () => {
+      for (const path of ["/ru/admin/users", "/ru/admin/categories", "/ru/admin/audit"]) {
+        const anon = await fetch(BASE + path, { redirect: "manual" });
+        assert.ok([303, 307, 308].includes(anon.status) || (anon.status === 200 && (await anon.text()).includes("/ru/login")), `${path} anon -> ${anon.status}`);
+        for (const role of ["parent", "moderator"]) {
+          const r = await withRole(role);
+          assert.ok(await looksMissing(await fetch(BASE + path, { headers: { Cookie: r.session } })), `${path} ${role}`);
+        }
+      }
+      const admin = await withRole("admin");
+      const target = await register();
+      const html = await (await fetch(`${BASE}/ru/admin/users?q=${encodeURIComponent(target.email)}`, { headers: { Cookie: admin.session } })).text();
+      assert.ok(html.includes(target.email));
+      for (const v of ["' OR 1=1--", "%", "\\", "a".repeat(500)]) {
+        const res = await fetch(`${BASE}/ru/admin/users?q=${encodeURIComponent(v)}&role=${encodeURIComponent(v)}&page=${encodeURIComponent(v)}`, { headers: { Cookie: admin.session } });
+        assert.ok(res.status < 500, v.slice(0, 10));
       }
     });
   });

@@ -39,7 +39,18 @@ test("specialist: normalises input and de-duplicates formats", () => {
   assert.equal(r.data.displayName, "Demo Specialist");
   assert.deepEqual(r.data.formats, ["online", "offline"]);
   assert.equal(r.data.priceTo, 150000);
-  assert.equal(r.data.submit, true);
+  assert.equal("submit" in r.data, false, "sending for review is not part of saving the questionnaire");
+  assert.deepEqual([r.data.education, r.data.workplace, r.data.qualification], ["", "", ""], "optional in a draft");
+});
+
+test("specialist: questionnaire basis of the check is length-limited and free of control characters", () => {
+  const full = parseOnboarding("specialist", { ...specialist, education: " TSPU,\r\n\n\n\nspeech therapy ", workplace: "  School   5 ", qualification: "ABA course 2024" }, isCity);
+  assert.equal(full.ok, true);
+  assert.equal(full.data.education, "TSPU,\n\nspeech therapy");
+  assert.equal(full.data.workplace, "School 5");
+  for (const bad of [{ education: "x".repeat(501) }, { workplace: "x".repeat(201) }, { qualification: "x".repeat(1001) }, { education: "a\u0000b" }, { workplace: { name: "School" } }, { qualification: 5 }]) {
+    assert.equal(parseOnboarding("specialist", { ...specialist, ...bad }, isCity).ok, false, JSON.stringify(bad).slice(0, 40));
+  }
 });
 
 test("specialist: rejects inconsistent or hostile values", () => {

@@ -6,11 +6,12 @@ import { parseOnboarding } from "@/lib/profile/validate";
 
 /**
  * Saves the role-specific profile after registration. The role always comes from the server-side session,
- * never from the request body. Verification status is never taken from the client: a specialist can only
- * save a draft or send it for review; confirming it is the moderator's job. Sending for review and creating an
- * organization require a confirmed e-mail. Also used by the settings page: once a specialist profile is in review
- * or confirmed, only its service details (headline, about, city, formats, prices, ages) can change; a rejected or
- * blocked profile cannot be edited here.
+ * never from the request body. Verification status is never taken from the client: this route only saves the
+ * specialist questionnaire (a new one as a draft, an existing one keeps its status). Sending it for review, with the
+ * documents, is POST /api/verification/submit; confirming it is the moderator's job. Creating an organization
+ * requires a confirmed e-mail. Also used by the settings page: once a specialist profile is in review or confirmed,
+ * only its service details (headline, about, city, formats, prices, ages) can change; a rejected or blocked profile
+ * cannot be edited here.
  */
 export async function POST(req: Request) {
   try {
@@ -24,10 +25,10 @@ export async function POST(req: Request) {
     if (!parsed.ok) return fail("invalid_input", 400);
 
     // Anyone can sign up with someone else's address, so steps that put a profile in front of moderators or other
-    // people need a confirmed e-mail: sending a specialist profile for review and creating an organization.
-    // Accounts without an e-mail (Telegram) have no address to impersonate.
+    // people need a confirmed e-mail: creating an organization here, sending a specialist profile for review in
+    // /api/verification/submit. Accounts without an e-mail (Telegram) have no address to impersonate.
     const unverified = user.email !== null && !user.emailVerified;
-    if (unverified && (parsed.role === "organization" || (parsed.role === "specialist" && parsed.data.submit))) {
+    if (unverified && parsed.role === "organization") {
       return fail("email_unverified", 403);
     }
 
@@ -57,7 +58,8 @@ export async function POST(req: Request) {
           return fail("profile_locked", 409);
         }
         if (status && status !== "draft" && status !== "needs_documents") {
-          // In review or confirmed: what verification is based on (name, specialization, experience) stays as
+          // In review or confirmed: what verification is based on (name, specialization, experience, education,
+          // workplace, qualification) stays as
           // reviewed, and the status and publication are untouched. Service details can still be kept up to date.
           await client.query(
             `UPDATE specialist_profiles SET headline = $2, bio = $3, city = $4, formats = $5, price_from = $6,
@@ -66,17 +68,25 @@ export async function POST(req: Request) {
             [user.id, d.headline, d.bio, d.city, d.formats, d.priceFrom, d.priceTo, d.ageMin, d.ageMax],
           );
         } else {
+          // A hidden category cannot be chosen anew; a profile that already has it may keep it.
+          const cat = await client.query<{ is_active: boolean }>("SELECT is_active FROM specialist_categories WHERE slug = $1", [d.category]);
+          const current = await client.query<{ category: string }>("SELECT category FROM specialist_profiles WHERE user_id = $1", [user.id]);
+          if (!cat.rows[0] || (!cat.rows[0].is_active && current.rows[0]?.category !== d.category)) {
+            await client.query("ROLLBACK");
+            return fail("invalid_input", 400);
+          }
+          // Draft or "more documents needed": everything can change, the status stays as it is.
           await client.query(
             `INSERT INTO specialist_profiles
                (user_id, display_name, category, headline, bio, city, formats, price_from, price_to,
-                experience_years, age_min, age_max, verification_status, is_published)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, false)
+                experience_years, age_min, age_max, education, workplace, qualification, verification_status, is_published)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'draft', false)
              ON CONFLICT (user_id) DO UPDATE SET
                display_name = $2, category = $3, headline = $4, bio = $5, city = $6, formats = $7, price_from = $8,
-               price_to = $9, experience_years = $10, age_min = $11, age_max = $12,
-               verification_status = $13, is_published = false, updated_at = now()`,
+               price_to = $9, experience_years = $10, age_min = $11, age_max = $12, education = $13, workplace = $14,
+               qualification = $15, is_published = false, updated_at = now()`,
             [user.id, d.displayName, d.category, d.headline, d.bio, d.city, d.formats, d.priceFrom, d.priceTo,
-             d.experienceYears, d.ageMin, d.ageMax, d.submit ? "submitted" : "draft"],
+             d.experienceYears, d.ageMin, d.ageMax, d.education, d.workplace, d.qualification],
           );
         }
         await client.query("UPDATE users SET city = $2, updated_at = now() WHERE id = $1", [user.id, d.city]);

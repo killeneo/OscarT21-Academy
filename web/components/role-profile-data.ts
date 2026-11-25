@@ -8,6 +8,7 @@ import type { OnboardingInitial, ProfileLock } from "./onboarding-form";
 const EMPTY: OnboardingInitial = {
   city: "", displayName: "", orgName: "", orgType: "", category: "", formats: [],
   priceFrom: "", priceTo: "", experienceYears: "", ageMin: "", ageMax: "", headline: "", bio: "",
+  education: "", workplace: "", qualification: "",
 };
 
 export type RoleProfileData = {
@@ -39,7 +40,7 @@ export async function loadRoleProfile(user: SessionUser, lang: Locale): Promise<
     categories = (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru }));
     const s = await db().query(
       `SELECT id, display_name, category, city, formats, price_from, price_to, experience_years, age_min, age_max,
-              headline, bio, verification_status
+              headline, bio, education, workplace, qualification, verification_status
          FROM specialist_profiles WHERE user_id = $1`,
       [user.id],
     );
@@ -50,7 +51,13 @@ export async function loadRoleProfile(user: SessionUser, lang: Locale): Promise<
         displayName: row.display_name, category: row.category, city: row.city, formats: row.formats,
         priceFrom: String(row.price_from), priceTo: String(row.price_to), experienceYears: String(row.experience_years),
         ageMin: String(row.age_min), ageMax: String(row.age_max), headline: row.headline, bio: row.bio,
+        education: row.education, workplace: row.workplace, qualification: row.qualification,
       });
+      // A category hidden later stays selectable for the profile that already uses it.
+      if (!categories.some((c) => c.slug === row.category)) {
+        const own = (await listCategories({ includeHidden: true })).find((c) => c.slug === row.category);
+        if (own) categories.push({ slug: own.slug, name: own.name[lang] ?? own.name.ru });
+      }
       const status: string = row.verification_status;
       lock = status === "rejected" || status === "blocked" ? "full" : status === "draft" || status === "needs_documents" ? "none" : "partial";
     }

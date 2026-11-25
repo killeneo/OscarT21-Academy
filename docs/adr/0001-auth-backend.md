@@ -64,7 +64,7 @@ dependency (`pg`).
   There is **no mail provider yet**: mails are printed to the server console in development (or with
   `MAIL_TRANSPORT=console` on a localhost production build) and are not sent in production until a provider is approved
   and wired into `web/lib/auth/mailer.ts`. Confirmation is POST-only so link scanners cannot consume the token.
-- **Verification gates:** sending a specialist profile for review and creating an organization need a confirmed
+- **Verification gates:** sending a specialist profile for review (`/api/verification/submit`) and creating an organization need a confirmed
   e-mail. Password sign-ups are verified by construction; the gates matter for accounts created before `0008`.
 - **No mail provider = no password sign-up in production.** Until a provider is wired in, new users there can only
   use Google or Telegram.
@@ -72,9 +72,9 @@ dependency (`pg`).
   password sign-up: at step 1 to process the address, and again by the address owner at step 2);
   the consent version and time are stored on the user (`privacy_consent_*`). The privacy policy page is a **draft**
   that a lawyer must review before launch.
-- **Onboarding:** after sign-up each role fills a minimal profile (`/onboarding`). A specialist profile is saved as
-  `draft` or sent as `submitted`; the client can never set verification status or publish. Document upload and
-  the moderator queue are not built yet.
+- **Onboarding:** after sign-up each role fills a minimal profile (`/onboarding`). A specialist questionnaire is
+  saved as a draft; the client can never set verification status or publish. Documents, sending for review and the
+  moderator queue: see ADR 0002.
 - **Settings (`/settings`, all roles):** name (`POST /api/profile/account`), password change
   (`POST /api/auth/password/change`: current password required, 5 attempts / 15 min per account, then every session
   and remembered device ends and this browser gets a fresh session; Google/Telegram accounts set a password through
@@ -88,7 +88,7 @@ dependency (`pg`).
   and malformed ids all render Next.js' not-found page with `noindex`; in a production build the status is `200`
   because the lookup runs after the layout has started streaming (`next dev`: `404`). The route is allowed to block
   (`instant = false`) because the id segment is runtime data. Contact through a request form is a separate module.
-- **Deployment checklist:** set `TRUSTED_IP_HEADER` (or rely on Vercel), run migrations up to `0009`, set
+- **Deployment checklist:** set `TRUSTED_IP_HEADER` (or rely on Vercel), run migrations up to `0012`, set `DOCUMENT_STORAGE_DIR` (ADR 0002), set
   `NEXT_PUBLIC_SITE_URL`, keep `MAIL_TRANSPORT` unset on real hosts.
 - Hosting: PostgreSQL and the app must be placed only after the legal data-residency review.
 - Permission matrix for non-auth resources is still to be written before more modules are added.

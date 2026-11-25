@@ -58,8 +58,9 @@ try {
       `INSERT INTO specialist_profiles
         (display_name, category, headline, city, formats, price_from, price_to, experience_years, age_min, age_max,
          rating_avg, reviews_count, popularity, verification_status, is_published, is_demo)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true,true)`,
-      [r.name, r.category, r.headline, r.city, r.formats, r.priceFrom, r.priceTo, r.exp, r.ageMin, r.ageMax, Math.min(5, r.rating), r.reviews, r.popularity, r.status],
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true)`,
+      // Only confirmed profiles may be public (migration 0011). Demo rows never appear in the moderation queue.
+      [r.name, r.category, r.headline, r.city, r.formats, r.priceFrom, r.priceTo, r.exp, r.ageMin, r.ageMax, Math.min(5, r.rating), r.reviews, r.popularity, r.status, r.status === "confirmed"],
     );
   }
   await client.query("COMMIT");

@@ -57,7 +57,7 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} m={m} current="search" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="search" />
       <main id="main" className={cabinet.page}>
         <a href={back} className={styles.back}>
           <span aria-hidden="true">←</span> {pm.back}
@@ -92,6 +92,14 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
               </h2>
               {p.headline ? <p className={styles.headline}>{p.headline}</p> : null}
               {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className={`${styles.bio} ${cabinet.muted}`}>{pm.noBio}</p>}
+              {p.education ? (
+                <>
+                  <h3 className={cabinet.cardTitle} style={{ fontSize: "1.05rem", marginTop: 20 }}>
+                    {m.onboarding.education}
+                  </h3>
+                  <p className={styles.bio}>{p.education}</p>
+                </>
+              ) : null}
               <p className={cabinet.note}>{p.verified ? pm.verifiedNote : pm.notVerifiedNote}</p>
             </section>
 

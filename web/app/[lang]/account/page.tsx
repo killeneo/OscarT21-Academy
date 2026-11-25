@@ -54,6 +54,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
         `SELECT p.id, p.display_name, c.name AS category_name, p.rating_avg::float8 AS rating_avg, p.reviews_count, p.price_from, p.price_to
            FROM specialist_profiles p JOIN specialist_categories c ON c.slug = p.category
           WHERE p.is_published AND p.verification_status = 'confirmed' AND p.city = $1
+            AND NOT EXISTS (SELECT 1 FROM users ou WHERE ou.id = p.user_id AND ou.status <> 'active')
           ORDER BY p.rating_avg DESC, p.popularity DESC, p.id LIMIT 3`,
         [city],
       )
@@ -81,7 +82,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} m={m} current="account" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="account" />
       <main id="main" className={styles.page}>
         <header className={styles.top}>
           <div>
@@ -125,7 +126,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
                       ) : s.key === "email" ? (
                         <ResendVerification lang={lang} label={o.resend} doneLabel={o.resent} errorLabel={m.auth.errors.rate_limited} compact />
                       ) : (
-                        <a className={styles.stepAction} href={`/${lang}/onboarding`}>
+                        <a className={styles.stepAction} href={s.key === "review" && user.onboardingCompleted ? `/${lang}/verification` : `/${lang}/onboarding`}>
                           {s.key === "review" ? c.actions.review : c.actions.profile}
                         </a>
                       )}
@@ -160,6 +161,11 @@ async function AccountBody({ lang }: { lang: Locale }) {
                 <p className={`${styles.note} ${status === "rejected" || status === "blocked" || status === "needs_documents" ? styles.noteWarn : ""}`}>
                   {c.statusNote[(status ?? "none") as keyof typeof c.statusNote]}
                 </p>
+                {status ? (
+                  <a href={`/${lang}/verification`} className={styles.linkAll}>
+                    {m.verification.open} <ArrowIcon className={styles.arrow} />
+                  </a>
+                ) : null}
               </section>
             ) : null}
 

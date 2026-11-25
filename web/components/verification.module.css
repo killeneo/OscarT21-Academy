@@ -1,0 +1,292 @@
+.section {
+  margin-top: clamp(24px, 3vw, 36px);
+}
+
+.stack {
+  display: grid;
+  gap: clamp(20px, 2.4vw, 28px);
+  margin-top: clamp(24px, 3vw, 36px);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: clamp(20px, 2.4vw, 28px);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.intro {
+  margin: 8px 0 16px;
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.privacy {
+  padding: 14px 16px;
+  margin: 0 0 16px;
+  line-height: 1.5;
+  background: var(--tint-emerald);
+  border-radius: var(--radius-sm);
+}
+
+.reason {
+  padding: 14px 16px;
+  margin-top: 14px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  background: #fdf3e7;
+  border: 1px solid #e9c48f;
+  border-radius: var(--radius-sm);
+}
+
+.reason strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.docs {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.doc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.docName {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.docMeta {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.docActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.link:hover {
+  border-color: var(--emerald);
+}
+
+.checks {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  line-height: 1.45;
+}
+
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  border-radius: 50%;
+}
+
+.pass .mark {
+  color: var(--white);
+  background: #1f6b3a;
+}
+
+.warn .mark {
+  color: #5a3a00;
+  background: #f2c879;
+}
+
+.fail .mark {
+  color: var(--white);
+  background: #a32020;
+}
+
+.skipped .mark {
+  color: var(--ink);
+  background: var(--tint-sand);
+}
+
+.result {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.upload {
+  display: grid;
+  gap: 14px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field label {
+  font-weight: 700;
+}
+
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--white);
+  border: 1.5px solid #bcc5d3;
+  border-radius: var(--radius-sm);
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.ok {
+  margin-bottom: 10px;
+  color: #1f6b3a;
+  font-weight: 700;
+}
+
+.facts {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.facts dt {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 24px 0 0;
+  list-style: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.tab[aria-current="page"] {
+  color: var(--white);
+  background: var(--forest);
+  border-color: var(--forest);
+}
+
+.history {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.history li {
+  padding-left: 14px;
+  border-left: 3px solid var(--line);
+}
+
+.history time,
+.history .who {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.history p {
+  margin: 2px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.badge {
+  padding: 2px 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--tint-sand);
+  border-radius: var(--radius-pill);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

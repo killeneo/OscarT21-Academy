@@ -26,7 +26,7 @@ async function Body({ lang }: { lang: Locale }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} m={m} current="settings" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="settings" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

@@ -8,12 +8,15 @@ type Props = {
   lang: Locale;
   brand: string;
   displayName: string;
+  /** Session role: specialists also get "Documents", moderators and administrators "Moderation". */
+  role: string;
   m: Messages;
-  current: "search" | "requests" | "account" | "settings";
+  current: "search" | "requests" | "verification" | "moderation" | "admin" | "account" | "settings";
 };
 
 /** Header for the signed-in area: brand, section links, user name and log out. */
-export function AppHeader({ lang, brand, displayName, m, current }: Props) {
+export function AppHeader({ lang, brand, displayName, role, m, current }: Props) {
+  const staff = role === "moderator" || role === "admin";
   return (
     <header className={styles.appHeader}>
       <div className={styles.appBar}>
@@ -25,9 +28,25 @@ export function AppHeader({ lang, brand, displayName, m, current }: Props) {
           <a href={`/${lang}`} aria-current={current === "search" ? "page" : undefined}>
             {m.search.navSearch}
           </a>
-          <a href={`/${lang}/requests`} aria-current={current === "requests" ? "page" : undefined}>
-            {m.requests.nav}
-          </a>
+          {staff ? (
+            <a href={`/${lang}/moderation`} aria-current={current === "moderation" ? "page" : undefined}>
+              {m.moderation.nav}
+            </a>
+          ) : (
+            <a href={`/${lang}/requests`} aria-current={current === "requests" ? "page" : undefined}>
+              {m.requests.nav}
+            </a>
+          )}
+          {role === "admin" ? (
+            <a href={`/${lang}/admin/users`} aria-current={current === "admin" ? "page" : undefined}>
+              {m.admin.nav}
+            </a>
+          ) : null}
+          {role === "specialist" ? (
+            <a href={`/${lang}/verification`} aria-current={current === "verification" ? "page" : undefined}>
+              {m.verification.nav}
+            </a>
+          ) : null}
           <a href={`/${lang}/account`} aria-current={current === "account" ? "page" : undefined}>
             {m.search.navAccount}
           </a>

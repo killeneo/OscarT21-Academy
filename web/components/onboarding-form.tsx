@@ -20,11 +20,15 @@ export type OnboardingInitial = {
   ageMax: string;
   headline: string;
   bio: string;
+  education: string;
+  workplace: string;
+  qualification: string;
 };
 
 /**
- * none: everything editable (draft). partial: in review or confirmed, so name, specialization and experience stay as
- * reviewed (the server ignores changes to them). full: rejected or blocked, nothing can be changed here.
+ * none: everything editable (draft, more documents needed). partial: in review or confirmed, so what the check is
+ * based on (name, specialization, experience, education, workplace, qualification) stays as reviewed (the server
+ * ignores changes to them). full: rejected or blocked, nothing can be changed here.
  */
 export type ProfileLock = "none" | "partial" | "full";
 
@@ -39,7 +43,7 @@ type Props = {
   lock: ProfileLock;
   /** onboarding: first fill-in, then continue to the next page. settings: save in place and stay. */
   mode: "onboarding" | "settings";
-  /** E-mail not confirmed yet: sending for review / saving an organization is refused by the server. */
+  /** E-mail not confirmed yet: saving an organization (and later sending a specialist profile for review) is refused. */
   needsVerification: boolean;
 };
 
@@ -57,7 +61,8 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
   const [error, setError] = useState<string | null>(null);
   const partial = lock === "partial";
 
-  async function save(formEl: HTMLFormElement, submit: boolean) {
+  /** `toDocuments`: after saving, continue to the documents page (where the questionnaire is sent for review). */
+  async function save(formEl: HTMLFormElement, toDocuments: boolean) {
     const form = new FormData(formEl);
     const payload: Record<string, unknown> = { city: String(form.get("city") ?? "") };
     if (role === "organization") {
@@ -77,7 +82,9 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
         ageMax: intOrEmpty(form.get("ageMax")),
         headline: String(form.get("headline") ?? ""),
         bio: String(form.get("bio") ?? ""),
-        submit,
+        education: partial ? initial.education : String(form.get("education") ?? ""),
+        workplace: partial ? initial.workplace : String(form.get("workplace") ?? ""),
+        qualification: partial ? initial.qualification : String(form.get("qualification") ?? ""),
       });
     }
     setPending(true);
@@ -91,7 +98,9 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
       });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code?: string } } | null;
       if (res.ok && data?.ok) {
-        if (mode === "settings") {
+        if (toDocuments) {
+          router.push(`/${lang}/verification`);
+        } else if (mode === "settings") {
           setSaved(true);
         } else {
           router.replace(role === "parent" ? `/${lang}` : `/${lang}/account`);
@@ -237,6 +246,27 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
               </div>
 
               <div className={styles.field}>
+                <label htmlFor={`${uid}-edu`}>{m.education}</label>
+                <textarea id={`${uid}-edu`} name="education" className={styles.input} style={{ minHeight: 96, padding: 14, resize: "vertical" }} defaultValue={initial.education} maxLength={500} disabled={partial} aria-describedby={`${uid}-eduh`} />
+                <p id={`${uid}-eduh`} className={styles.hint}>
+                  {m.educationHint}
+                </p>
+              </div>
+
+              <div className={styles.field}>
+                <label htmlFor={`${uid}-wp`}>{m.workplace}</label>
+                <input id={`${uid}-wp`} name="workplace" className={styles.input} defaultValue={initial.workplace} maxLength={200} disabled={partial} />
+              </div>
+
+              <div className={styles.field}>
+                <label htmlFor={`${uid}-qual`}>{m.qualification}</label>
+                <textarea id={`${uid}-qual`} name="qualification" className={styles.input} style={{ minHeight: 120, padding: 14, resize: "vertical" }} defaultValue={initial.qualification} maxLength={1000} disabled={partial} aria-describedby={`${uid}-qualh`} />
+                <p id={`${uid}-qualh`} className={styles.hint}>
+                  {m.qualificationHint}
+                </p>
+              </div>
+
+              <div className={styles.field}>
                 <label htmlFor={`${uid}-hl`}>{m.headline}</label>
                 <textarea id={`${uid}-hl`} name="headline" className={styles.input} style={{ minHeight: 96, padding: 14, resize: "vertical" }} defaultValue={initial.headline} maxLength={200} aria-describedby={`${uid}-hlh`} />
                 <p id={`${uid}-hlh`} className={styles.hint}>
@@ -266,15 +296,13 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
                 <button
                   type="button"
                   className={styles.submit}
-                  disabled={needsVerification}
-                  aria-describedby={needsVerification ? `${uid}-verify` : undefined}
                   onClick={(e) => {
                     const f = e.currentTarget.form!;
                     if (!f.reportValidity() || formats.length === 0) return;
                     void save(f, true);
                   }}
                 >
-                  {pending ? m.saving : m.submitReview}
+                  {pending ? m.saving : m.toDocuments}
                 </button>
                 <button type="submit" className={styles.secondaryBtn}>
                   {m.saveDraft}

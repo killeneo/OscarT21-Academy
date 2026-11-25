@@ -43,7 +43,8 @@ async function transaction<T>(fn: Tx<T>): Promise<T> {
 }
 
 export async function categorySlugs(): Promise<Set<string>> {
-  const { rows } = await db().query<{ slug: string }>("SELECT slug FROM specialist_categories");
+  // Only active categories can be chosen for a new request.
+  const { rows } = await db().query<{ slug: string }>("SELECT slug FROM specialist_categories WHERE is_active");
   return new Set(rows.map((r) => r.slug));
 }
 

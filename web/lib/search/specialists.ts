@@ -24,10 +24,19 @@ export type Category = { slug: string; name: Record<string, string> };
 
 export type SearchResult = { items: SpecialistCard[]; total: number; page: number; pageCount: number };
 
-export async function listCategories(): Promise<Category[]> {
-  const { rows } = await db().query<Category>("SELECT slug, name FROM specialist_categories ORDER BY sort_order, slug");
+/**
+ * Specialist categories in display order. By default only the active ones (what new profiles, requests and filters
+ * may use); `includeHidden` also returns hidden ones, for showing the names of existing profiles and requests.
+ */
+export async function listCategories({ includeHidden = false }: { includeHidden?: boolean } = {}): Promise<Category[]> {
+  const { rows } = await db().query<Category>(
+    `SELECT slug, name FROM specialist_categories ${includeHidden ? "" : "WHERE is_active"} ORDER BY sort_order, slug`,
+  );
   return rows;
 }
+
+/** Profiles of suspended accounts are never shown; demo rows have no owner. */
+const OWNER_ACTIVE = "NOT EXISTS (SELECT 1 FROM users ou WHERE ou.id = p.user_id AND ou.status <> 'active')";
 
 // Whitelisted ORDER BY fragments: user input never reaches the SQL text.
 // Verified profiles are never ranked above others by anything except the explicit sort (no paid placement).
@@ -40,7 +49,7 @@ const ORDER: Record<SearchFilters["sort"], string> = {
 
 /** Only published profiles are ever returned. All user input is bound as parameters. */
 export async function searchSpecialists(f: SearchFilters): Promise<SearchResult> {
-  const where: string[] = ["p.is_published"];
+  const where: string[] = ["p.is_published", OWNER_ACTIVE];
   const args: unknown[] = [];
   const add = (sql: string, value: unknown) => {
     args.push(value);
@@ -120,6 +129,8 @@ function toCard(r: any): SpecialistCard {
 
 export type SpecialistProfile = SpecialistCard & {
   bio: string;
+  /** Education as the specialist stated it (checked by the moderator against the documents, which stay private). */
+  education: string;
   /** Visible in the catalog. An owner may look at their own profile before that (preview). */
   isPublished: boolean;
   isOwn: boolean;
@@ -134,17 +145,17 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function getSpecialistProfile(id: string, viewerId: string): Promise<SpecialistProfile | null> {
   if (!UUID_RE.test(id)) return null;
   const { rows } = await db().query(
-    `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.bio, p.city, p.formats,
+    `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.bio, p.education, p.city, p.formats,
             p.price_from, p.price_to, p.experience_years, p.age_min, p.age_max,
             p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo, p.is_published,
             (p.user_id IS NOT NULL AND p.user_id = $2::uuid) AS is_own
        FROM specialist_profiles p
        JOIN specialist_categories c ON c.slug = p.category
-      WHERE p.id = $1::uuid AND (p.is_published OR p.user_id = $2::uuid)`,
+      WHERE p.id = $1::uuid AND ((p.is_published AND ${OWNER_ACTIVE}) OR p.user_id = $2::uuid)`,
     [id, viewerId],
   );
   const r = rows[0];
-  return r ? { ...toCard(r), bio: r.bio, isPublished: r.is_published, isOwn: r.is_own } : null;
+  return r ? { ...toCard(r), bio: r.bio, education: r.education, isPublished: r.is_published, isOwn: r.is_own } : null;
 }
 
 /** Id of the viewer's own specialist profile (for "view my profile" links), or null. */

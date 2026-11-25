@@ -24,14 +24,22 @@ export type ErrorCode =
   | "unavailable"
   | "duplicate_request"
   | "invalid_transition"
+  | "file_too_large"
+  | "unsupported_file"
+  | "active_content"
+  | "too_many_documents"
+  | "duplicate_document"
+  | "verification_incomplete"
+  | "reason_required"
+  | "already_exists"
   | "server_error";
 
 export function ok(data: Record<string, unknown> = {}, status = 200) {
   return NextResponse.json({ ok: true, ...data }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-export function fail(code: ErrorCode, status: number) {
-  return NextResponse.json({ ok: false, error: { code } }, { status, headers: { "Cache-Control": "no-store" } });
+export function fail(code: ErrorCode, status: number, details?: Record<string, unknown>) {
+  return NextResponse.json({ ok: false, error: { code, ...details } }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 /**
@@ -59,11 +67,11 @@ const MAX_BODY_CHARS = 8 * 1024;
 const MAX_BODY_BYTES = MAX_BODY_CHARS * 4;
 
 /**
- * Reads at most `maxBytes` of a body as UTF-8, or returns null once it grows past that. Streaming matters for
- * chunked uploads without Content-Length: `req.text()` would buffer an arbitrarily large body before any check.
+ * Reads at most `maxBytes` of a body, or returns null once it grows past that. Streaming matters for chunked
+ * uploads without Content-Length: `req.arrayBuffer()` would buffer an arbitrarily large body before any check.
  */
-export async function readLimitedText(req: Request, maxBytes: number): Promise<string | null> {
-  if (!req.body) return "";
+export async function readLimitedBytes(req: Request, maxBytes: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array(0);
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -83,7 +91,13 @@ export async function readLimitedText(req: Request, maxBytes: number): Promise<s
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+/** Reads at most `maxBytes` of a body as UTF-8, or returns null once it grows past that. */
+export async function readLimitedText(req: Request, maxBytes: number): Promise<string | null> {
+  const bytes = await readLimitedBytes(req, maxBytes);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
 /** Parses a small JSON object body; returns null for wrong content type, oversize or invalid JSON. */

@@ -31,7 +31,7 @@ export async function CatalogView({ lang, user, query, base }: { lang: Locale; u
       <a className="skip-link" href="#main">
         {m.common.skipToContent}
       </a>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} m={m} current="search" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="search" />
       <main id="main" className={styles.page}>
         <h1 className={styles.title}>{m.search.pageTitle}</h1>
         <p className={styles.subtitle}>{m.search.subtitle}</p>

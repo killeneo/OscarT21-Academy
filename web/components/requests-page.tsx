@@ -25,7 +25,7 @@ async function Body({ lang }: { lang: Locale }) {
   const isSpecialist = user.role === "specialist";
   const [items, categories] =
     isParent || isSpecialist
-      ? await Promise.all([isParent ? listForParent(user.id) : listForSpecialist(user.id), listCategories()])
+      ? await Promise.all([isParent ? listForParent(user.id) : listForSpecialist(user.id), listCategories({ includeHidden: true })])
       : [[], []];
   const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name[lang] ?? categories.find((c) => c.slug === slug)?.name.ru ?? slug;
   const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium" });
@@ -33,7 +33,7 @@ async function Body({ lang }: { lang: Locale }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} m={m} current="requests" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="requests" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

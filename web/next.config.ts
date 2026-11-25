@@ -62,6 +62,12 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
         ],
       },
+      // Uploaded qualification documents: even if a browser renders one instead of downloading it, nothing in it may
+      // run (no scripts, no forms, own origin).
+      {
+        source: "/api/verification/documents/:id",
+        headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
+      },
     ];
   },
 };
