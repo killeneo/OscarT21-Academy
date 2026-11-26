@@ -13,6 +13,8 @@ type Props = {
   lang: string;
   m: Messages["auth"];
   consent: Messages["consent"];
+  /** Google sign-in is configured on the server (GOOGLE_CLIENT_ID / SECRET). */
+  google: boolean;
   telegramBot: string | null;
   /** Destination after sign-in; validated again on the server. */
   next?: string;
@@ -42,7 +44,7 @@ function TelegramLogo() {
   );
 }
 
-export function AuthForm({ mode, lang, m, consent, telegramBot, next, initialError, initialRole }: Props) {
+export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, initialError, initialRole }: Props) {
   const router = useRouter();
   const uid = useId();
   const [role, setRole] = useState<Role>(initialRole ?? "parent");
@@ -219,7 +221,12 @@ export function AuthForm({ mode, lang, m, consent, telegramBot, next, initialErr
 
       <div className={styles.socials}>
         {/* The OAuth flow is a full-page redirect handled by the server. */}
-        {isRegister ? (
+        {!google ? (
+          <button type="button" className={`${styles.social} ${styles.disabledSocial}`} aria-disabled="true" onClick={() => setError("not_configured")}>
+            <GoogleLogo />
+            {m.google}
+          </button>
+        ) : isRegister ? (
           <form
             method="post"
             action="/api/auth/google"

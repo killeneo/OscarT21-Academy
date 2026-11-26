@@ -31,13 +31,14 @@ async function Body({ mode, lang, searchParams }: Props) {
   }
   if (signedIn) redirect(safeNextPath(next, lang));
 
-  const { telegramBot } = providerAvailability();
+  const { google, telegramBot } = providerAvailability();
   return (
     <AuthForm
       mode={mode}
       lang={lang}
       m={m}
       consent={getMessages(lang).consent}
+      google={google}
       telegramBot={telegramBot}
       next={next ? safeNextPath(next, lang) : undefined}
       initialError={error && Object.hasOwn(m.errors, error) ? error : undefined}

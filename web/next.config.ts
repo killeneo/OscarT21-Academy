@@ -2,6 +2,15 @@ import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
 
+function siteHost(): string[] {
+  try {
+    const host = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "").hostname;
+    return host && host !== "localhost" ? [host] : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Content-Security-Policy. Next.js emits small inline bootstrap scripts, and pages are statically rendered, so a
  * per-request nonce is not possible: 'unsafe-inline' is kept for scripts. The policy still blocks the things
@@ -45,7 +54,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Dev only: lets the site be opened from a phone or another PC on the home network; without this the
   // dev server blocks its own scripts for such hosts and the page never becomes interactive.
-  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.local"],
+  // The host of NEXT_PUBLIC_SITE_URL is allowed too, so an HTTPS tunnel (needed for Telegram's login widget) works.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.local", ...siteHost()],
   // Every language has its own page; the bare root goes to the default locale.
   async redirects() {
     return [{ source: "/", destination: "/ru", permanent: false }];

@@ -1,21 +1,46 @@
 import { siteUrl } from "@/lib/site";
 import type { Locale } from "@/lib/i18n";
 import { consoleMailAllowed } from "./mail-policy";
+import { sendSmtp, SmtpError } from "./smtp";
+import { smtpConfig } from "./smtp-message";
 
 /**
- * Mail transport. No external provider is wired in yet (needs an approved SMTP/API service):
- *  - development (or a local production check, see consoleMailAllowed): the message is printed to the console;
- *  - production: nothing is sent and an error is logged until a provider is configured.
+ * Mail transport:
+ *  - SMTP when SMTP_HOST is set (any provider: Brevo, Mailgun, Amazon SES, Yandex 360, a mail catcher such as Mailpit
+ *    in development). TLS is required except to a host on this machine; see smtp-message.ts;
+ *  - MAIL_TRANSPORT=console, or development without SMTP: the message is printed to the server console
+ *    (refused on a real production host, see consoleMailAllowed);
+ *  - otherwise nothing is sent and an error is logged.
+ * Never logs the message, the recipient or the provider's reply text: they contain account links and addresses.
  */
 export async function sendMail(to: string, subject: string, text: string): Promise<boolean> {
+  const forceConsole = process.env.MAIL_TRANSPORT === "console";
+  let smtp = null;
+  if (!forceConsole) {
+    try {
+      smtp = smtpConfig(process.env);
+    } catch (err) {
+      console.error("mail is misconfigured:", err instanceof Error ? err.message : "unknown error");
+      return false;
+    }
+  }
+  if (smtp) {
+    try {
+      await sendSmtp(smtp, to, subject, text);
+      return true;
+    } catch (err) {
+      console.error("mail was not sent:", err instanceof SmtpError ? err.message : "connection or TLS error");
+      return false;
+    }
+  }
   if (consoleMailAllowed()) {
     console.info(`[mail:dev] to=${to}\nsubject=${subject}\n${text}\n`);
     return true;
   }
   console.error(
-    process.env.MAIL_TRANSPORT === "console"
+    forceConsole
       ? "MAIL_TRANSPORT=console is refused on a non-local production host: e-mail was not sent"
-      : "mail provider is not configured: e-mail was not sent",
+      : "mail provider is not configured (SMTP_HOST): e-mail was not sent",
   );
   return false;
 }

@@ -61,13 +61,16 @@ dependency (`pg`).
 - **E-mail verification and password reset** are implemented with single-use, expiring tokens (SHA-256 stored,
   24 h / 1 h; earlier reset links stay valid until one is used, then all die). The token is removed from the address
   bar once the page has read it. Mail work runs after the response (`after()`), so timing does not reveal accounts.
-  There is **no mail provider yet**: mails are printed to the server console in development (or with
-  `MAIL_TRANSPORT=console` on a localhost production build) and are not sent in production until a provider is approved
-  and wired into `web/lib/auth/mailer.ts`. Confirmation is POST-only so link scanners cannot consume the token.
+  Mail goes out over **SMTP** (`web/lib/auth/smtp.ts`, no dependency) when `SMTP_HOST` is set: TLS is required
+  (465 implicit or STARTTLS) except to a host on the same machine, certificates are verified, and neither the
+  message, the recipient nor the provider's reply text is logged. In development Mailpit (`docker-compose.dev.yml`)
+  catches the letters at http://localhost:8025; without `SMTP_HOST` mails are printed to the console in development
+  only. The production SMTP provider is still to be chosen (cost, data location, SPF/DKIM for the sender domain).
+  Confirmation is POST-only so link scanners cannot consume the token.
 - **Verification gates:** sending a specialist profile for review (`/api/verification/submit`) and creating an organization need a confirmed
   e-mail. Password sign-ups are verified by construction; the gates matter for accounts created before `0008`.
-- **No mail provider = no password sign-up in production.** Until a provider is wired in, new users there can only
-  use Google or Telegram.
+- **No SMTP provider = no password sign-up in production.** Until `SMTP_HOST` points at an approved provider, new
+  users there can only use Google or Telegram.
 - **Consent:** registration (password, Google, Telegram) requires explicit consent to personal-data processing (for
   password sign-up: at step 1 to process the address, and again by the address owner at step 2);
   the consent version and time are stored on the user (`privacy_consent_*`). The privacy policy page is a **draft**
@@ -88,7 +91,7 @@ dependency (`pg`).
   and malformed ids all render Next.js' not-found page with `noindex`; in a production build the status is `200`
   because the lookup runs after the layout has started streaming (`next dev`: `404`). The route is allowed to block
   (`instant = false`) because the id segment is runtime data. Contact through a request form is a separate module.
-- **Deployment checklist:** set `TRUSTED_IP_HEADER` (or rely on Vercel), run migrations up to `0012`, set `DOCUMENT_STORAGE_DIR` (ADR 0002), set
+- **Deployment checklist:** set `TRUSTED_IP_HEADER` (or rely on Vercel), run migrations up to `0012`, set `DOCUMENT_STORAGE_DIR` (ADR 0002) and `SMTP_*` / `MAIL_FROM`, set
   `NEXT_PUBLIC_SITE_URL`, keep `MAIL_TRANSPORT` unset on real hosts.
 - Hosting: PostgreSQL and the app must be placed only after the legal data-residency review.
 - Permission matrix for non-auth resources is still to be written before more modules are added.
