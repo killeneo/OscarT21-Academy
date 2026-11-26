@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { ArrowIcon, AvatarFace, CheckIcon } from "@/components/icons";
 import { LogoutButton } from "@/components/logout-button";
+import { ClearHistoryButton } from "@/components/cabinet-forms";
+import { listFavorites, listViews, type ShortProfile } from "@/lib/cabinet/service";
 import { ResendVerification } from "@/components/resend-verification";
 import { db } from "@/lib/auth/db";
 import { getSessionUser } from "@/lib/auth/session";
@@ -60,6 +62,18 @@ async function AccountBody({ lang }: { lang: Locale }) {
       )
     ).rows;
   }
+
+  const [favorites, views] = user.role === "parent" ? await Promise.all([listFavorites(user.id), listViews(user.id)]) : [[], []];
+  const shortList = (items: ShortProfile[]) => (
+    <ul style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 8 }}>
+      {items.map((r) => (
+        <li key={r.id}>
+          <a href={`/${lang}/specialists/${r.id}?${new URLSearchParams({ back: `/${lang}/account` })}`}>{r.displayName}</a>
+          <span className={styles.muted}> · {r.categoryName[lang] ?? r.categoryName.ru}</span>
+        </li>
+      ))}
+    </ul>
+  );
 
   // ---- steps ----
   const reviewed = status !== null && !["draft", "needs_documents"].includes(status);
@@ -186,6 +200,34 @@ async function AccountBody({ lang }: { lang: Locale }) {
                   </div>
                 ) : (
                   <p className={styles.muted}>{c.orgNone}</p>
+                )}
+                <a className={styles.linkAll} href={`/${lang}/organization`}>
+                  {m.organizations.cabinetTitle} <ArrowIcon className={styles.arrow} />
+                </a>
+              </section>
+            ) : null}
+
+            {user.role === "parent" ? (
+              <section className={styles.card} aria-labelledby="fav-title">
+                <h2 id="fav-title" className={styles.cardTitle}>
+                  {m.parent.favorites.title}
+                </h2>
+                {favorites.length === 0 ? <p className={styles.muted} style={{ marginTop: 12 }}>{m.parent.favorites.empty}</p> : shortList(favorites)}
+              </section>
+            ) : null}
+
+            {user.role === "parent" ? (
+              <section className={styles.card} aria-labelledby="hist-title">
+                <h2 id="hist-title" className={styles.cardTitle}>
+                  {m.parent.history.title}
+                </h2>
+                {views.length === 0 ? (
+                  <p className={styles.muted} style={{ marginTop: 12 }}>{m.parent.history.empty}</p>
+                ) : (
+                  <>
+                    {shortList(views)}
+                    <ClearHistoryButton m={m.parent} />
+                  </>
                 )}
               </section>
             ) : null}

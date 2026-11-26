@@ -6,6 +6,10 @@ import { getMessages, localeNames, type Locale } from "@/lib/i18n";
 import { EMAIL_LOCALES } from "@/lib/notifications/kinds";
 import { notificationPreferences } from "@/lib/notifications/service";
 import { NotificationSettingsForm } from "./notification-forms";
+import { ChildrenEditor, ServicesEditor } from "./cabinet-forms";
+import { listChildren, listServices } from "@/lib/cabinet/service";
+import { MAX_CHILDREN, MAX_SERVICES } from "@/lib/cabinet/validate";
+import { listCategories } from "@/lib/search/specialists";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
 import { OnboardingForm } from "./onboarding-form";
@@ -27,6 +31,11 @@ async function Body({ lang }: { lang: Locale }) {
   const profile = selfRole ? await loadRoleProfile(user, lang) : null;
   const prefs = await notificationPreferences(user.id);
   const n = m.notifications;
+  const currentYear = new Date().getUTCFullYear();
+  const services = selfRole === "specialist" && profile?.specialistProfileId ? await listServices(profile.specialistProfileId) : null;
+  const nf = new Intl.NumberFormat(localeNames[lang].numbers, { maximumFractionDigits: 0 });
+  const children = selfRole === "parent" ? await listChildren(user.id) : null;
+  const childCategories = children ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
   const profileText = selfRole === "specialist" ? m.onboarding.specText : selfRole === "organization" ? m.onboarding.orgText : s.parentText;
 
   return (
@@ -73,6 +82,31 @@ async function Body({ lang }: { lang: Locale }) {
               <p className={styles.cardIntro}>{s.noPasswordTelegram}</p>
             )}
           </section>
+
+          {services ? (
+            <section className={cabinet.card} aria-labelledby="set-services">
+              <h2 id="set-services" className={cabinet.cardTitle}>
+                {m.services.title}
+              </h2>
+              <p className={styles.cardIntro}>{m.services.intro}</p>
+              <ServicesEditor
+                m={m.services}
+                services={services}
+                priceTexts={Object.fromEntries(services.map((s) => [s.id, m.services.priceValue.replace("{price}", nf.format(s.price))]))}
+                max={MAX_SERVICES}
+              />
+            </section>
+          ) : null}
+
+          {children ? (
+            <section className={cabinet.card} aria-labelledby="set-children">
+              <h2 id="set-children" className={cabinet.cardTitle}>
+                {m.parent.children.title}
+              </h2>
+              <p className={styles.cardIntro}>{m.parent.children.intro}</p>
+              <ChildrenEditor m={m.parent} items={children} categories={childCategories} currentYear={currentYear} max={MAX_CHILDREN} />
+            </section>
+          ) : null}
 
           <section className={cabinet.card} aria-labelledby="set-notify">
             <h2 id="set-notify" className={cabinet.cardTitle}>

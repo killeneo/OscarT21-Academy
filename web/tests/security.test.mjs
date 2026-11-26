@@ -129,6 +129,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     await db.query(`DELETE FROM specialist_profiles WHERE id IN (${testProfiles})`, [`%@${DOMAIN}`]);
     await db.query("DELETE FROM specialist_categories WHERE slug LIKE 'sectest\\_%'");
     await db.query("DELETE FROM audit_events WHERE target_user_id IN (SELECT id FROM users WHERE email LIKE $1) OR details ->> 'slug' LIKE 'sectest\\_%'", [`%@${DOMAIN}`]);
+    await db.query("DELETE FROM audit_events WHERE details ->> 'organization_id' IN (SELECT o.id::text FROM organizations o JOIN users u ON u.id = o.owner_user_id WHERE u.email LIKE $1)", [`%@${DOMAIN}`]);
     await db.query("DELETE FROM users WHERE email LIKE $1 OR email LIKE 'sectest-%@gmail.com'", [`%@${DOMAIN}`]);
     await db.query("DELETE FROM signup_requests WHERE email LIKE $1 OR email LIKE 'sectest-%@gmail.com'", [`%@${DOMAIN}`]);
     await globalThis.__authPool?.end(); // pool of lib/auth/db.ts, used by the account-linking test
@@ -1302,6 +1303,123 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       if (mailpit) {
         await new Promise((r) => setTimeout(r, 1500));
         assert.equal((await lettersTo(spec.email)).length, 0, "but no e-mail is sent");
+      }
+    });
+  });
+
+  describe("MVP cabinets: services, children, favourites, organizations", () => {
+    const del = (path, cookie, origin = BASE) => fetch(BASE + path, { method: "DELETE", headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) } }).then((r) => r.status);
+    const looksMissing = async (res) => res.status === 404 || (res.status === 200 && (await res.text()).includes("This page could not be found"));
+    async function specialist(published = true) {
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: `Spec ${randomBytes(3).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = $2, is_published = $3 WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email, published ? "confirmed" : "draft", published]);
+      return { ...spec, profileId: rows[0].id };
+    }
+    const service = { title: "Speech session", description: "<b>45 min</b>", format: "online", price: 150000, durationMinutes: 45 };
+
+    test("services belong to their specialist: others cannot change or delete them; they show on the profile", async () => {
+      const spec = await specialist();
+      const other = await specialist();
+      const parent = await register();
+      const created = await post("/api/profile/services", service, { cookie: spec.session });
+      assert.equal(created.status, 201, created.text);
+      const id = created.json.id;
+      assert.equal((await post("/api/profile/services", service, { cookie: parent.session })).status, 403, "parents have no services");
+      assert.equal((await post(`/api/profile/services/${id}`, { ...service, title: "Hijacked" }, { cookie: other.session })).status, 404);
+      assert.equal(await del(`/api/profile/services/${id}`, other.session), 404);
+      assert.equal(await del(`/api/profile/services/${id}`, spec.session, "https://evil.example"), 403);
+      assert.equal((await post("/api/profile/services", { ...service, price: -5 }, { cookie: spec.session })).status, 400);
+      const page = await (await fetch(`${BASE}/ru/specialists/${spec.profileId}`, { headers: { Cookie: parent.session } })).text();
+      assert.ok(page.includes("Speech session") && !page.includes("<b>45 min</b>"), "shown and escaped");
+      assert.equal((await db.query("SELECT title FROM specialist_services WHERE id = $1", [id])).rows[0].title, "Speech session");
+      assert.equal(await del(`/api/profile/services/${id}`, spec.session), 200);
+    });
+
+    test("children are private to their parent and accept only minimal fields", async () => {
+      const parent = await register();
+      const other = await register();
+      const spec = await specialist();
+      const body = { label: "Elder", birthYear: new Date().getUTCFullYear() - 6, directions: [await categorySlug()], name: "Real Name", diagnosis: "x" };
+      const created = await post("/api/children", body, { cookie: parent.session });
+      assert.equal(created.status, 201, created.text);
+      const row = (await db.query("SELECT * FROM child_profiles WHERE id = $1", [created.json.id])).rows[0];
+      assert.equal(row.label, "Elder");
+      assert.ok(!JSON.stringify(row).includes("Real Name"), "unknown fields are never stored");
+      assert.equal((await post("/api/children", body, { cookie: spec.session })).status, 403, "only parents");
+      assert.equal((await post(`/api/children/${created.json.id}`, { ...body, label: "Hijacked" }, { cookie: other.session })).status, 404);
+      assert.equal(await del(`/api/children/${created.json.id}`, other.session), 404);
+      assert.equal((await post("/api/children", { ...body, birthYear: 1990 }, { cookie: parent.session })).status, 400);
+      const othersSettings = await (await fetch(`${BASE}/ru/settings`, { headers: { Cookie: other.session } })).text();
+      assert.ok(!othersSettings.includes(created.json.id));
+      assert.equal(await del(`/api/children/${created.json.id}`, parent.session), 200);
+    });
+
+    test("favourites and viewing history are the parent's own; hidden profiles cannot be added", async () => {
+      const parent = await register();
+      const spec = await specialist();
+      const hidden = await specialist(false);
+      assert.equal((await post("/api/favorites", { specialistId: spec.profileId, favorite: true }, { cookie: parent.session })).status, 200);
+      assert.equal((await post("/api/favorites", { specialistId: hidden.profileId, favorite: true }, { cookie: parent.session })).status, 404);
+      assert.equal((await post("/api/favorites", { specialistId: spec.profileId, favorite: true }, { cookie: spec.session })).status, 403);
+      await fetch(`${BASE}/ru/specialists/${spec.profileId}`, { headers: { Cookie: parent.session } });
+      const parentId = (await db.query("SELECT id FROM users WHERE email = $1", [parent.email])).rows[0].id;
+      assert.ok(await eventually(async () => (await db.query("SELECT 1 FROM profile_views WHERE user_id = $1", [parentId])).rowCount === 1), "the view is recorded");
+      const account = await (await fetch(`${BASE}/ru/account`, { headers: { Cookie: parent.session } })).text();
+      assert.ok(account.includes(`/ru/specialists/${spec.profileId}`));
+      assert.equal((await post("/api/history/clear", {}, { cookie: parent.session })).status, 200);
+      assert.equal((await db.query("SELECT 1 FROM profile_views WHERE user_id = $1", [parentId])).rowCount, 0);
+    });
+
+    test("an organization is public only after a moderator approves it; renaming sends it back to review", async () => {
+      const org = await register(uniq(), { role: "organization" });
+      const name = `Org ${randomBytes(3).toString("hex")}`;
+      const body = { name, orgType: "school", city: "tashkent", description: "We teach", phone: "+998 71 123 45 67", website: "https://example.org", publicEmail: "info@example.org", status: "approved" };
+      const saved = await post("/api/organization", body, { cookie: org.session });
+      assert.equal(saved.status, 200, saved.text);
+      assert.equal(saved.json.status, "draft", "the status never comes from the body");
+      assert.equal((await post("/api/organization", { ...body, website: "javascript:alert(1)" }, { cookie: org.session })).status, 400);
+      const parent = await register();
+      assert.equal((await post("/api/organization", body, { cookie: parent.session })).status, 403);
+      const orgId = (await db.query("SELECT id FROM organizations WHERE owner_user_id = (SELECT id FROM users WHERE email = $1)", [org.email])).rows[0].id;
+      const catalog = async () => (await (await fetch(`${BASE}/ru/organizations?q=${encodeURIComponent(name)}`, { headers: { Cookie: parent.session } })).text()).includes(`/ru/organizations/${orgId}`);
+      assert.equal(await catalog(), false, "a draft is not listed");
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/organizations/${orgId}`, { headers: { Cookie: parent.session } })), "nor shown");
+
+      assert.equal((await post("/api/organization/submit", {}, { cookie: org.session })).status, 200);
+      const mod = await register();
+      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [mod.email]);
+      assert.equal((await post(`/api/moderation/organizations/${orgId}`, { action: "approve" }, { cookie: parent.session })).status, 404);
+      assert.equal((await post(`/api/moderation/organizations/${orgId}`, { action: "reject", reason: " " }, { cookie: mod.session })).status, 400);
+      assert.equal((await post(`/api/moderation/organizations/${orgId}`, { action: "approve" }, { cookie: mod.session })).status, 200);
+      assert.equal(await catalog(), true, "approved organizations are listed");
+      const notice = await db.query("SELECT kind, status FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = $1)", [org.email]);
+      assert.deepEqual(notice.rows, [{ kind: "organization_decision", status: "approved" }]);
+
+      // Renaming through the cabinet or the onboarding form both go back to review.
+      assert.equal((await post("/api/organization", { ...body, description: "Updated" }, { cookie: org.session })).json.status, "approved", "other edits go live");
+      assert.equal((await post("/api/profile/onboarding", { name: `${name} Renamed`, orgType: "school", city: "tashkent" }, { cookie: org.session })).status, 200);
+      assert.equal((await db.query("SELECT status FROM organizations WHERE id = $1", [orgId])).rows[0].status, "pending");
+      assert.equal(await catalog(), false);
+
+      assert.equal((await post(`/api/moderation/organizations/${orgId}`, { action: "block", reason: "Fake" }, { cookie: mod.session })).status, 200);
+      assert.equal((await post("/api/organization", body, { cookie: org.session })).status, 403, "a blocked profile is locked");
+      assert.equal((await post("/api/profile/onboarding", { name, orgType: "school", city: "tashkent" }, { cookie: org.session })).status, 409);
+      const audit = await db.query("SELECT action FROM audit_events WHERE details ->> 'organization_id' = $1 ORDER BY id", [orgId]);
+      assert.deepEqual(audit.rows.map((r) => r.action), ["organization.approved", "organization.blocked"]);
+    });
+
+    test("organization pages need a session; moderation pages are for staff", async () => {
+      for (const path of ["/ru/organizations", "/ru/organization", "/ru/moderation/organizations"]) {
+        const res = await fetch(BASE + path, { redirect: "manual" });
+        assert.ok([303, 307, 308].includes(res.status) || (res.status === 200 && (await res.text()).includes("/ru/login")), `${path} -> ${res.status}`);
+      }
+      const parent = await register();
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/moderation/organizations`, { headers: { Cookie: parent.session } })));
+      for (const v of ["' OR 1=1--", "%", "a".repeat(500)]) {
+        const res = await fetch(`${BASE}/ru/organizations?q=${encodeURIComponent(v)}&city=${encodeURIComponent(v)}&type=${encodeURIComponent(v)}&page=${encodeURIComponent(v)}`, { headers: { Cookie: parent.session } });
+        assert.ok(res.status < 500, v.slice(0, 10));
       }
     });
   });

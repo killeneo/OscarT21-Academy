@@ -1,6 +1,6 @@
 // Pure rules of notifications (no imports, unit-tested with node --test).
 
-export const NOTIFICATION_KINDS = ["request_new", "request_status", "verification_decision"] as const;
+export const NOTIFICATION_KINDS = ["request_new", "request_status", "verification_decision", "organization_decision"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const NOTIFICATIONS_PAGE_SIZE = 20;
 export const EMAIL_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "en"] as const;
@@ -11,7 +11,9 @@ export type Notice = { userId: string; kind: NotificationKind; entityId: string 
 
 /** Where a notification leads: the page where the recipient sees the details they are allowed to see. */
 export function notificationPath(kind: NotificationKind, lang: string): string {
-  return kind === "verification_decision" ? `/${lang}/verification` : `/${lang}/requests`;
+  if (kind === "verification_decision") return `/${lang}/verification`;
+  if (kind === "organization_decision") return `/${lang}/organization`;
+  return `/${lang}/requests`;
 }
 
 /**

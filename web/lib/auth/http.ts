@@ -32,6 +32,7 @@ export type ErrorCode =
   | "verification_incomplete"
   | "reason_required"
   | "already_exists"
+  | "limit_reached"
   | "server_error";
 
 export function ok(data: Record<string, unknown> = {}, status = 200) {

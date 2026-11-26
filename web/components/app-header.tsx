@@ -14,7 +14,7 @@ type Props = {
   /** Session role: specialists also get "Documents", moderators and administrators "Moderation". */
   role: string;
   m: Messages;
-  current: "search" | "requests" | "verification" | "moderation" | "admin" | "notifications" | "account" | "settings";
+  current: "search" | "organizations" | "organization" | "requests" | "verification" | "moderation" | "admin" | "notifications" | "account" | "settings";
 };
 
 /** Header for the signed-in area: brand, section links, user name and log out. */
@@ -32,9 +32,16 @@ export async function AppHeader({ lang, brand, displayName, userId, role, m, cur
           <a href={`/${lang}`} aria-current={current === "search" ? "page" : undefined}>
             {m.search.navSearch}
           </a>
+          <a href={`/${lang}/organizations`} aria-current={current === "organizations" ? "page" : undefined}>
+            {m.organizations.nav}
+          </a>
           {staff ? (
             <a href={`/${lang}/moderation`} aria-current={current === "moderation" ? "page" : undefined}>
               {m.moderation.nav}
+            </a>
+          ) : role === "organization" ? (
+            <a href={`/${lang}/organization`} aria-current={current === "organization" ? "page" : undefined}>
+              {m.organizations.myNav}
             </a>
           ) : (
             <a href={`/${lang}/requests`} aria-current={current === "requests" ? "page" : undefined}>

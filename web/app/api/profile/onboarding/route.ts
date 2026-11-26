@@ -3,6 +3,7 @@ import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { getSessionUser } from "@/lib/auth/session";
 import { isCity } from "@/lib/geo";
 import { parseOnboarding } from "@/lib/profile/validate";
+import { canEditOrganization, statusAfterEdit, type OrgStatus } from "@/lib/cabinet/validate";
 
 /**
  * Saves the role-specific profile after registration. The role always comes from the server-side session,
@@ -40,10 +41,24 @@ export async function POST(req: Request) {
         await client.query("UPDATE users SET city = $2, updated_at = now() WHERE id = $1", [user.id, parsed.data.city]);
       } else if (parsed.role === "organization") {
         const d = parsed.data;
+        // Same rules as the organization cabinet: a blocked profile is locked, and an approved one whose name or type
+        // changes goes back to review.
+        const cur = await client.query<{ status: OrgStatus; name: string; org_type: string }>(
+          "SELECT status, name, org_type FROM organizations WHERE owner_user_id = $1 FOR UPDATE",
+          [user.id],
+        );
+        const row = cur.rows[0];
+        if (row && !canEditOrganization(row.status)) {
+          await client.query("ROLLBACK");
+          return fail("profile_locked", 409);
+        }
+        const status = row ? statusAfterEdit(row.status, row.name !== d.name || row.org_type !== d.orgType) : "draft";
         await client.query(
           `INSERT INTO organizations (owner_user_id, name, org_type, city) VALUES ($1, $2, $3, $4)
-           ON CONFLICT (owner_user_id) DO UPDATE SET name = $2, org_type = $3, city = $4, updated_at = now()`,
-          [user.id, d.name, d.orgType, d.city],
+           ON CONFLICT (owner_user_id) DO UPDATE SET name = $2, org_type = $3, city = $4, status = $5::organization_status,
+             submitted_at = CASE WHEN $5::organization_status = 'pending' AND organizations.status <> 'pending' THEN now() ELSE organizations.submitted_at END,
+             updated_at = now()`,
+          [user.id, d.name, d.orgType, d.city, status],
         );
         await client.query("UPDATE users SET city = $2, updated_at = now() WHERE id = $1", [user.id, d.city]);
       } else {

@@ -31,7 +31,9 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Promis
       ? ""
       : kind === "verification_decision"
         ? (m.onboarding.statuses[status as keyof typeof m.onboarding.statuses] ?? status)
-        : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? status);
+        : kind === "organization_decision"
+          ? (m.organizations.statuses[status as keyof typeof m.organizations.statuses] ?? status)
+          : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? status);
 
   return (
     <>

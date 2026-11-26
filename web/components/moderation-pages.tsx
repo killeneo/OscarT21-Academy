@@ -9,6 +9,7 @@ import { moderationActions } from "@/lib/verification/state";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
 import { ModerationDecision } from "./moderation-decision";
+import { ModerationSections } from "./moderation-org-pages";
 import { CheckList, DocumentList } from "./verification-parts";
 import cabinet from "./cabinet.module.css";
 import requests from "./requests.module.css";
@@ -62,6 +63,7 @@ async function QueueBody({ lang, searchParams }: { lang: Locale; searchParams: P
           </div>
         </header>
 
+        <ModerationSections lang={lang} current="specialists" m={m} />
         <nav aria-label={t.tabsLabel}>
           <ul className={v.tabs}>
             {QUEUE_STATUSES.map((s) => (

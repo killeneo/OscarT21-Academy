@@ -3,16 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import type { Messages } from "@/lib/i18n";
-import type { ModerationAction } from "@/lib/verification/state";
 import styles from "./requests.module.css";
 import v from "./verification.module.css";
 
-type Props = { profileId: string; actions: ModerationAction[]; m: Messages["moderation"] };
+type Props = {
+  profileId: string;
+  actions: string[];
+  m: Messages["moderation"];
+  /** Where decisions go; specialists by default, organizations pass their own endpoint and button labels. */
+  endpoint?: string;
+  labels?: Record<string, string>;
+  /** Hint under the reason field (organizations use their own). */
+  reasonHint?: string;
+};
 
-const NEEDS_REASON: ModerationAction[] = ["request_documents", "reject", "block"];
+/** Every decision except approval needs a reason. */
+const needsReason = (action: string) => action !== "approve";
 
 /** Decision buttons of one profile. The server decides what is allowed; this only offers what it would accept. */
-export function ModerationDecision({ profileId, actions, m }: Props) {
+export function ModerationDecision({ profileId, actions, m, endpoint = "/api/moderation/specialists", labels, reasonHint }: Props) {
   const router = useRouter();
   const uid = useId();
   const [pending, setPending] = useState(false);
@@ -20,9 +29,9 @@ export function ModerationDecision({ profileId, actions, m }: Props) {
   const [done, setDone] = useState(false);
   const [reason, setReason] = useState("");
 
-  async function run(action: ModerationAction) {
+  async function run(action: string) {
     setDone(false);
-    if (NEEDS_REASON.includes(action) && reason.trim() === "") {
+    if (needsReason(action) && reason.trim() === "") {
       setError("reason_required");
       document.getElementById(`${uid}-reason`)?.focus();
       return;
@@ -30,7 +39,7 @@ export function ModerationDecision({ profileId, actions, m }: Props) {
     setPending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/moderation/specialists/${encodeURIComponent(profileId)}`, {
+      const res = await fetch(`${endpoint}/${encodeURIComponent(profileId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, reason }),
@@ -80,13 +89,13 @@ export function ModerationDecision({ profileId, actions, m }: Props) {
               aria-invalid={error === "reason_required" ? true : undefined}
             />
             <p id={`${uid}-hint`} className={v.hint}>
-              {m.reasonHint}
+              {reasonHint ?? m.reasonHint}
             </p>
           </div>
           <div className={styles.buttons}>
             {actions.map((a) => (
               <button key={a} type="button" className={a === "approve" ? styles.primary : a === "request_documents" ? styles.secondary : styles.danger} disabled={pending} onClick={() => void run(a)}>
-                {m.actions[a]}
+                {labels?.[a] ?? m.actions[a as keyof typeof m.actions] ?? a}
               </button>
             ))}
           </div>

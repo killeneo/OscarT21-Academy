@@ -5,7 +5,10 @@ import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, localeNames, type Locale } from "@/lib/i18n";
 import { canReceiveRequests, openRequestId } from "@/lib/requests/service";
 import { getSpecialistProfile, listCategories, type SpecialistProfile } from "@/lib/search/specialists";
+import { after } from "next/server";
+import { isFavorite, listServices, recordView } from "@/lib/cabinet/service";
 import { AppHeader } from "./app-header";
+import { FavoriteButton } from "./cabinet-forms";
 import { ArrowIcon, AvatarFace, ShieldIcon } from "./icons";
 import { RequestForm } from "./request-form";
 import cabinet from "./cabinet.module.css";
@@ -51,6 +54,15 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
   const openId = isParent && receivable ? await openRequestId(user.id, p.id) : null;
   const categories = isParent && receivable && !openId && !unverifiedEmail ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
 
+  const [services, favorite] = await Promise.all([listServices(p.id), isParent && !p.isOwn ? isFavorite(user.id, p.id) : Promise.resolve(false)]);
+  // The parent's private viewing history (module 4), written after the page is sent.
+  if (isParent && p.isPublished) {
+    const viewerId = user.id;
+    after(() => recordView(viewerId, p.id).catch(() => {}));
+  }
+  const nf = new Intl.NumberFormat(localeNames[lang].numbers, { maximumFractionDigits: 0 });
+  const sv = m.services;
+
   const tone = TONES[p.displayName.length % TONES.length];
   const cityName = s.cities[p.city as keyof typeof s.cities] ?? p.city;
   const formats = p.formats.map((f) => s.formats[f as keyof typeof s.formats] ?? f).join(", ");
@@ -81,6 +93,11 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
               </p>
               {p.isDemo ? <p className={search.demo}>{s.demo}</p> : null}
             </div>
+            {isParent && !p.isOwn && p.isPublished ? (
+              <div style={{ marginTop: 16 }}>
+                <FavoriteButton m={m.parent} specialistId={p.id} initial={favorite} />
+              </div>
+            ) : null}
           </div>
         </header>
 
@@ -101,6 +118,28 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
                 </>
               ) : null}
               <p className={cabinet.note}>{p.verified ? pm.verifiedNote : pm.notVerifiedNote}</p>
+            </section>
+
+            <section className={cabinet.card} aria-labelledby="services-title">
+              <h2 id="services-title" className={cabinet.cardTitle}>
+                {sv.title}
+              </h2>
+              {services.length === 0 ? (
+                <p className={styles.cardIntro}>{sv.empty}</p>
+              ) : (
+                <ul style={{ listStyle: "none", padding: 0, margin: "16px 0 0", display: "grid", gap: 14 }}>
+                  {services.map((x) => (
+                    <li key={x.id} style={{ paddingBottom: 14, borderBottom: "1px solid var(--line)" }}>
+                      <h3 style={{ fontSize: "1.05rem", fontWeight: 800 }}>{x.title}</h3>
+                      <p className={cabinet.muted} style={{ marginTop: 4 }}>
+                        {sv.formats[x.format]} · {sv.priceValue.replace("{price}", nf.format(x.price))}
+                        {x.durationMinutes ? ` · ${sv.durationValue.replace("{n}", String(x.durationMinutes))}` : ""}
+                      </p>
+                      {x.description ? <p className={styles.bio} style={{ marginTop: 6 }}>{x.description}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             <section className={cabinet.card} aria-labelledby="reviews-title">
