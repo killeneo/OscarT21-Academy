@@ -91,7 +91,7 @@ dependency (`pg`).
   and malformed ids all render Next.js' not-found page with `noindex`; in a production build the status is `200`
   because the lookup runs after the layout has started streaming (`next dev`: `404`). The route is allowed to block
   (`instant = false`) because the id segment is runtime data. Contact through a request form is a separate module.
-- **Deployment checklist:** set `TRUSTED_IP_HEADER` (or rely on Vercel), run migrations up to `0012`, set `DOCUMENT_STORAGE_DIR` (ADR 0002) and `SMTP_*` / `MAIL_FROM`, set
+- **Deployment checklist:** set `TRUSTED_IP_HEADER` (or rely on Vercel), run migrations up to `0013`, set `DOCUMENT_STORAGE_DIR` (ADR 0002) and `SMTP_*` / `MAIL_FROM`, set
   `NEXT_PUBLIC_SITE_URL`, keep `MAIL_TRANSPORT` unset on real hosts.
 - Hosting: PostgreSQL and the app must be placed only after the legal data-residency review.
 - Permission matrix for non-auth resources is still to be written before more modules are added.

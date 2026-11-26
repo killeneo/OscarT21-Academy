@@ -57,7 +57,7 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="search" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="search" />
       <main id="main" className={cabinet.page}>
         <a href={back} className={styles.back}>
           <span aria-hidden="true">←</span> {pm.back}

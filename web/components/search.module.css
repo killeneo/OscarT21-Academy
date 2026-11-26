@@ -543,3 +543,19 @@
     display: none;
   }
 }
+
+/* Unread notifications counter next to the "Notifications" link (the link's aria-label carries the number). */
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  margin-left: 6px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
+  background: #a32020;
+  border-radius: 999px;
+}

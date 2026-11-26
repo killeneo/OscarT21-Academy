@@ -1,3 +1,5 @@
+import { afterResponse } from "@/lib/auth/background";
+import { deliverEmails } from "@/lib/notifications/service";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow, allowPerIp } from "@/lib/auth/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
@@ -30,6 +32,8 @@ export async function POST(req: Request) {
 
     const result = await createRequest(user.id, input);
     if (!result.ok) return fail(result.error === "duplicate_request" ? "duplicate_request" : "unavailable", result.error === "duplicate_request" ? 409 : 404);
+    const { notices } = result.value;
+    afterResponse("notification e-mail", () => deliverEmails(notices));
     return ok({ id: result.value.id }, 201);
   } catch (err) {
     console.error("create request failed:", err instanceof Error ? err.message : "unknown error");

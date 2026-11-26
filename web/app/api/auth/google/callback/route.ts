@@ -1,3 +1,4 @@
+import { rememberLocale } from "@/lib/notifications/service";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { CONSENT_VERSION, DEFAULT_ROLE, GOOGLE_COOKIE, googleConfig, isProduction, isSelfRole, type SelfRole } from "@/lib/auth/config";
@@ -95,6 +96,7 @@ export async function GET(req: Request) {
     if (linkedEmail) afterResponse("google-linked e-mail", async () => sendGoogleLinkedEmail(linkedEmail, lang));
 
     await createSession(result.userId);
+    await rememberLocale(result.userId, lang);
     return NextResponse.redirect(new URL(safeNextPath(pending.next, lang), siteUrl));
   } catch (err) {
     console.error("google callback failed:", err instanceof Error ? err.message : "unknown error");

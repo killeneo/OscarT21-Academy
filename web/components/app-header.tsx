@@ -1,4 +1,5 @@
 import type { Locale, Messages } from "@/lib/i18n";
+import { unreadCount } from "@/lib/notifications/service";
 import { LangSwitcher } from "./lang-switcher";
 import { LogoMark } from "./icons";
 import { LogoutButton } from "./logout-button";
@@ -8,15 +9,18 @@ type Props = {
   lang: Locale;
   brand: string;
   displayName: string;
+  /** Session user's id: only used to count their own unread notifications. */
+  userId: string;
   /** Session role: specialists also get "Documents", moderators and administrators "Moderation". */
   role: string;
   m: Messages;
-  current: "search" | "requests" | "verification" | "moderation" | "admin" | "account" | "settings";
+  current: "search" | "requests" | "verification" | "moderation" | "admin" | "notifications" | "account" | "settings";
 };
 
 /** Header for the signed-in area: brand, section links, user name and log out. */
-export function AppHeader({ lang, brand, displayName, role, m, current }: Props) {
+export async function AppHeader({ lang, brand, displayName, userId, role, m, current }: Props) {
   const staff = role === "moderator" || role === "admin";
+  const unread = await unreadCount(userId).catch(() => 0);
   return (
     <header className={styles.appHeader}>
       <div className={styles.appBar}>
@@ -47,6 +51,18 @@ export function AppHeader({ lang, brand, displayName, role, m, current }: Props)
               {m.verification.nav}
             </a>
           ) : null}
+          <a
+            href={`/${lang}/notifications`}
+            aria-current={current === "notifications" ? "page" : undefined}
+            aria-label={unread > 0 ? m.notifications.navUnread.replace("{n}", String(unread)) : undefined}
+          >
+            {m.notifications.nav}
+            {unread > 0 ? (
+              <span className={styles.badge} aria-hidden="true">
+                {unread > 99 ? "99+" : unread}
+              </span>
+            ) : null}
+          </a>
           <a href={`/${lang}/account`} aria-current={current === "account" ? "page" : undefined}>
             {m.search.navAccount}
           </a>

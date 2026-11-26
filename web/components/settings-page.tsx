@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/lib/auth/db";
 import { getSessionUser } from "@/lib/auth/session";
-import { getMessages, type Locale } from "@/lib/i18n";
+import { getMessages, localeNames, type Locale } from "@/lib/i18n";
+import { EMAIL_LOCALES } from "@/lib/notifications/kinds";
+import { notificationPreferences } from "@/lib/notifications/service";
+import { NotificationSettingsForm } from "./notification-forms";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
 import { OnboardingForm } from "./onboarding-form";
@@ -22,11 +25,13 @@ async function Body({ lang }: { lang: Locale }) {
   const hasPassword = rows[0]?.has_password === true;
   const selfRole = user.role === "parent" || user.role === "specialist" || user.role === "organization" ? user.role : null;
   const profile = selfRole ? await loadRoleProfile(user, lang) : null;
+  const prefs = await notificationPreferences(user.id);
+  const n = m.notifications;
   const profileText = selfRole === "specialist" ? m.onboarding.specText : selfRole === "organization" ? m.onboarding.orgText : s.parentText;
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="settings" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="settings" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -67,6 +72,21 @@ async function Body({ lang }: { lang: Locale }) {
             ) : (
               <p className={styles.cardIntro}>{s.noPasswordTelegram}</p>
             )}
+          </section>
+
+          <section className={cabinet.card} aria-labelledby="set-notify">
+            <h2 id="set-notify" className={cabinet.cardTitle}>
+              {n.settings.title}
+            </h2>
+            <p className={styles.cardIntro}>{user.email && user.emailVerified ? n.settings.text : n.settings.noEmail}</p>
+            {user.email && user.emailVerified ? (
+              <NotificationSettingsForm
+                m={n}
+                notifyEmail={prefs.notifyEmail}
+                locale={prefs.locale}
+                locales={EMAIL_LOCALES.map((code) => ({ code, label: localeNames[code].name }))}
+              />
+            ) : null}
           </section>
 
           {selfRole && profile ? (

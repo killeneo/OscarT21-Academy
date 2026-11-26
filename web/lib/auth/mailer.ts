@@ -1,5 +1,5 @@
 import { siteUrl } from "@/lib/site";
-import type { Locale } from "@/lib/i18n";
+import { getMessages, type Locale } from "@/lib/i18n";
 import { consoleMailAllowed } from "./mail-policy";
 import { sendSmtp, SmtpError } from "./smtp";
 import { smtpConfig } from "./smtp-message";
@@ -135,4 +135,22 @@ export function sendGoogleLinkedEmail(to: string, lang: Locale) {
 export function sendAccountExistsEmail(to: string, lang: Locale) {
   const t = TEXT[lang];
   return sendMail(to, t.existsSubject, `${t.existsBody}\n\n${siteUrl}/${lang}/login`);
+}
+
+/**
+ * E-mail copy of a notification. Says only what happened and links to the page with the details; no names, phones,
+ * comments or reasons. The footer says where to switch these letters off.
+ */
+export function sendNotificationEmail(to: string, lang: Locale, kind: "request_new" | "request_status" | "verification_decision", status: string | null) {
+  const m = getMessages(lang);
+  const e = m.notifications.email;
+  const fill = (tpl: string, vars: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? "");
+  const statusText =
+    kind === "verification_decision"
+      ? (m.onboarding.statuses[status as keyof typeof m.onboarding.statuses] ?? "")
+      : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? "");
+  const link = `${siteUrl}/${lang}/${kind === "verification_decision" ? "verification" : "requests"}`;
+  const t = e[kind];
+  const footer = fill(e.footer, { link: `${siteUrl}/${lang}/settings` });
+  return sendMail(to, fill(t.subject, { status: statusText }), `${fill(t.body, { status: statusText, link })}\n\n${footer}`);
 }

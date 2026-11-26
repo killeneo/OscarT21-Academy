@@ -29,7 +29,7 @@ function Frame({ lang, user, section, m, children }: { lang: Locale; user: Sessi
   const t = m.admin;
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="admin" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="admin" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

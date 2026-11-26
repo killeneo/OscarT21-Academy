@@ -1,5 +1,7 @@
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
+import { requestStatusRecipient, type Notice } from "@/lib/notifications/kinds";
+import { notify } from "@/lib/notifications/service";
 import { isUuid } from "./validate";
 import { nextStatus, type Actor, type RequestAction, type RequestStatus } from "./state";
 import type { RequestInput } from "./validate";
@@ -53,10 +55,10 @@ export async function categorySlugs(): Promise<Set<string>> {
  * (demo profiles have none and cannot answer). "Unavailable" covers every other case so hidden profiles are not
  * revealed. One open request per parent and specialist is enforced by a unique index.
  */
-export async function createRequest(parentUserId: string, input: RequestInput): Promise<Result<{ id: string }>> {
+export async function createRequest(parentUserId: string, input: RequestInput): Promise<Result<{ id: string; notices: Notice[] }>> {
   return transaction(async (client) => {
-    const { rows: profiles } = await client.query<{ id: string }>(
-      `SELECT p.id FROM specialist_profiles p JOIN users u ON u.id = p.user_id
+    const { rows: profiles } = await client.query<{ id: string; user_id: string }>(
+      `SELECT p.id, p.user_id FROM specialist_profiles p JOIN users u ON u.id = p.user_id
         WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND u.role = 'specialist' AND p.user_id <> $2::uuid`,
       [input.specialistId, parentUserId],
     );
@@ -72,7 +74,9 @@ export async function createRequest(parentUserId: string, input: RequestInput): 
     const id = inserted.rows[0]?.id;
     if (!id) return { ok: false as const, error: "duplicate_request" as const };
     await client.query("INSERT INTO service_request_events (request_id, actor_user_id, from_status, to_status) VALUES ($1, $2, NULL, 'sent')", [id, parentUserId]);
-    return { ok: true as const, value: { id } };
+    // TZ 4, step 6: the specialist is notified of the new request.
+    const notice = await notify(client, { userId: profiles[0].user_id, kind: "request_new", entityId: id, status: "sent" });
+    return { ok: true as const, value: { id, notices: [notice] } };
   });
 }
 
@@ -85,7 +89,7 @@ export async function applyAction(
   requestId: string,
   action: RequestAction,
   reason: string,
-): Promise<Result<{ status: RequestStatus }>> {
+): Promise<Result<{ status: RequestStatus; notices: Notice[] }>> {
   if (!isUuid(requestId)) return { ok: false, error: "not_found" };
   return transaction(async (client) => {
     const { rows } = await client.query<{ status: RequestStatus; parent_user_id: string; specialist_user_id: string | null }>(
@@ -105,7 +109,10 @@ export async function applyAction(
       [requestId, to, reason],
     );
     await client.query("INSERT INTO service_request_events (request_id, actor_user_id, from_status, to_status) VALUES ($1, $2, $3, $4)", [requestId, userId, r.status, to]);
-    return { ok: true as const, value: { status: to } };
+    // TZ 4, step 9: the other side hears about the change (never the actor about their own action).
+    const recipient = requestStatusRecipient(actor, r.parent_user_id, r.specialist_user_id);
+    const notices = recipient ? [await notify(client, { userId: recipient, kind: "request_status", entityId: requestId, status: to })] : [];
+    return { ok: true as const, value: { status: to, notices } };
   });
 }
 

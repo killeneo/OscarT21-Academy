@@ -82,7 +82,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="account" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="account" />
       <main id="main" className={styles.page}>
         <header className={styles.top}>
           <div>

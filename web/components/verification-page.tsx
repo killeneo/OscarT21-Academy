@@ -21,7 +21,7 @@ async function Body({ lang }: { lang: Locale }) {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(`/${lang}/verification`)}`);
 
-  const header = <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="verification" />;
+  const header = <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="verification" />;
   const top = (
     <header className={cabinet.top}>
       <div>

@@ -29,6 +29,15 @@ try {
   up = false;
 }
 
+// Mailpit (docker-compose.dev.yml) catches the dev server's mail; e-mail checks run only when it is reachable.
+const MAILPIT = process.env.MAILPIT_URL ?? "http://localhost:8025";
+let mailpit = false;
+try {
+  mailpit = (await fetch(`${MAILPIT}/api/v1/info`, { signal: AbortSignal.timeout(2000) })).ok;
+} catch {
+  mailpit = false;
+}
+
 let db;
 try {
   db = new pg.Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 3000 });
@@ -1193,6 +1202,106 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       for (const v of ["' OR 1=1--", "%", "\\", "a".repeat(500)]) {
         const res = await fetch(`${BASE}/ru/admin/users?q=${encodeURIComponent(v)}&role=${encodeURIComponent(v)}&page=${encodeURIComponent(v)}`, { headers: { Cookie: admin.session } });
         assert.ok(res.status < 500, v.slice(0, 10));
+      }
+    });
+  });
+
+  describe("notifications", () => {
+    /** Letters Mailpit caught for one address (only when the dev server sends to Mailpit). */
+    async function lettersTo(email) {
+      const list = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)).json();
+      return Promise.all((list.messages ?? []).map(async (msg) => (await fetch(`${MAILPIT}/api/v1/message/${msg.ID}`)).json()));
+    }
+
+    async function publishedSpecialist() {
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: `Spec ${randomBytes(3).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      return { ...spec, profileId: rows[0].id };
+    }
+    const own = async (email) =>
+      (await db.query("SELECT kind, status, read_at IS NOT NULL AS read FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = $1) ORDER BY created_at, id", [email])).rows;
+    const requestBody = (specialistId) => ({ specialistId, contactName: "Anna", contactPhone: "+998901234567", helpDirection: "tutor", preferredFormat: "online", contactTime: "", comment: "Secret comment 7781" });
+
+    test("a new request notifies the specialist; status changes notify the other side, never the actor", async () => {
+      const spec = await publishedSpecialist();
+      const parent = await register();
+      const created = await post("/api/requests", { ...requestBody(spec.profileId), helpDirection: await categorySlug() }, { cookie: parent.session });
+      assert.equal(created.status, 201, created.text);
+      assert.deepEqual(await own(spec.email), [{ kind: "request_new", status: "sent", read: false }]);
+      assert.deepEqual(await own(parent.email), [], "the parent is not notified of their own request");
+
+      assert.equal((await post(`/api/requests/${created.json.id}/status`, { action: "accept" }, { cookie: spec.session })).status, 200);
+      assert.deepEqual(await own(parent.email), [{ kind: "request_status", status: "accepted", read: false }]);
+      assert.equal((await own(spec.email)).length, 1, "not about their own action");
+      assert.equal((await post(`/api/requests/${created.json.id}/status`, { action: "cancel" }, { cookie: parent.session })).status, 200);
+      assert.deepEqual((await own(spec.email)).at(-1), { kind: "request_status", status: "cancelled", read: false });
+
+      if (mailpit) {
+        // E-mail is sent after the response.
+        assert.ok(await eventually(async () => (await lettersTo(spec.email)).length >= 1), "an e-mail copy reaches the specialist");
+        const letters = await lettersTo(spec.email);
+        for (const l of letters) {
+          assert.ok(!l.Text.includes("+998901234567") && !l.Text.includes("Secret comment 7781") && !l.Text.includes("Anna"), "no personal data in e-mail");
+          assert.match(l.Text, /\/ru\/requests/);
+        }
+      }
+    });
+
+    test("notifications are private, and marking read touches only one's own", async () => {
+      const spec = await publishedSpecialist();
+      const parent = await register();
+      const other = await register();
+      const created = await post("/api/requests", { ...requestBody(spec.profileId), helpDirection: await categorySlug() }, { cookie: parent.session });
+      assert.equal(created.status, 201);
+      const specNotice = (await db.query("SELECT id FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = $1)", [spec.email])).rows[0].id;
+
+      const stranger = await post("/api/notifications/read", { ids: [specNotice] }, { cookie: other.session });
+      assert.equal(stranger.status, 200);
+      assert.equal(stranger.json.updated, 0);
+      assert.equal((await own(spec.email))[0].read, false, "someone else cannot mark it read");
+      assert.equal((await post("/api/notifications/read", { all: true })).status, 401);
+      assert.equal((await post("/api/notifications/read", { all: true }, { cookie: spec.session, origin: "https://evil.example" })).status, 403);
+      assert.equal((await post("/api/notifications/read", { ids: ["x"] }, { cookie: spec.session })).status, 400);
+
+      const page = await (await fetch(`${BASE}/ru/notifications`, { headers: { Cookie: other.session } })).text();
+      assert.ok(!page.includes("Новая заявка от родителя"), "another user's page shows nothing of it");
+      const mine = await (await fetch(`${BASE}/ru/notifications`, { headers: { Cookie: spec.session } })).text();
+      assert.ok(mine.includes("Новая заявка от родителя"));
+      assert.ok(!mine.includes("+998901234567") && !mine.includes("Secret comment 7781"));
+      assert.equal((await post("/api/notifications/read", { all: true }, { cookie: spec.session })).json.updated, 1);
+      assert.equal((await own(spec.email))[0].read, true);
+    });
+
+    test("a moderator's decision notifies the specialist", async () => {
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: "Spec", category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      await post("/api/profile/onboarding", p, { cookie: spec.session });
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'awaiting_moderation' WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      const mod = await register();
+      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [mod.email]);
+      assert.equal((await post(`/api/moderation/specialists/${rows[0].id}`, { action: "request_documents", reason: "Need the supplement" }, { cookie: mod.session })).status, 200);
+      assert.deepEqual(await own(spec.email), [{ kind: "verification_decision", status: "needs_documents", read: false }]);
+      assert.deepEqual(await own(mod.email), []);
+    });
+
+    test("e-mail copies can be switched off and their language chosen; only by the owner", async () => {
+      const spec = await publishedSpecialist();
+      assert.equal((await post("/api/profile/notifications", { notifyEmail: false, locale: "uz" }, { cookie: spec.session })).status, 200);
+      const row = (await db.query("SELECT notify_email, locale FROM users WHERE email = $1", [spec.email])).rows[0];
+      assert.deepEqual(row, { notify_email: false, locale: "uz" });
+      for (const bad of [{ notifyEmail: "no", locale: "ru" }, { notifyEmail: true, locale: "de" }, { notifyEmail: true }]) {
+        assert.equal((await post("/api/profile/notifications", bad, { cookie: spec.session })).status, 400, JSON.stringify(bad));
+      }
+      assert.equal((await post("/api/profile/notifications", { notifyEmail: true, locale: "ru" })).status, 401);
+
+      const parent = await register();
+      assert.equal((await post("/api/requests", { ...requestBody(spec.profileId), helpDirection: await categorySlug() }, { cookie: parent.session })).status, 201);
+      assert.equal((await own(spec.email)).length, 1, "the notification on the site is still created");
+      if (mailpit) {
+        await new Promise((r) => setTimeout(r, 1500));
+        assert.equal((await lettersTo(spec.email)).length, 0, "but no e-mail is sent");
       }
     });
   });

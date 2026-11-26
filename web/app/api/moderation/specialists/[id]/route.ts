@@ -1,3 +1,5 @@
+import { afterResponse } from "@/lib/auth/background";
+import { deliverEmails } from "@/lib/notifications/service";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
@@ -29,6 +31,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/moderation/spec
       if (result.error === "invalid_transition") return fail("invalid_transition", 409);
       return fail("not_found", 404);
     }
+    const { notices } = result.value;
+    afterResponse("notification e-mail", () => deliverEmails(notices));
     return ok({ status: result.value.status });
   } catch (err) {
     console.error("moderation decision failed:", err instanceof Error ? err.message : "unknown error");

@@ -1,6 +1,7 @@
+import { rememberLocale } from "@/lib/notifications/service";
 import { CONSENT_VERSION, DEFAULT_ROLE, isSelfRole } from "@/lib/auth/config";
 import { trustDevice } from "@/lib/auth/devices";
-import { fail, hasSameOrigin, ok, parseDisplayName, readJson } from "@/lib/auth/http";
+import { fail, hasSameOrigin, ok, parseDisplayName, parseLocale, readJson } from "@/lib/auth/http";
 import { PasswordHashBusyError, checkPasswordPolicy, hashPassword } from "@/lib/auth/password";
 import { allowPerIp } from "@/lib/auth/rate-limit";
 import { createSession } from "@/lib/auth/session";
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
 
     await createSession(result.userId);
     await trustDevice(result.userId);
+    await rememberLocale(result.userId, parseLocale(body?.lang));
     return ok({ user: { email: result.email, displayName, role } }, 201);
   } catch (err) {
     if (err instanceof PasswordHashBusyError) return fail("rate_limited", 503);

@@ -48,6 +48,7 @@ export function SignupCompleteForm({ lang, m, s, consent, token, email, initialR
       displayName: String(form.get("displayName") ?? ""),
       role,
       consent: true,
+      lang,
     });
     if (res.ok) {
       router.replace(`/${lang}/onboarding`);

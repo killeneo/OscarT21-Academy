@@ -52,7 +52,7 @@ async function QueueBody({ lang, searchParams }: { lang: Locale; searchParams: P
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -164,7 +164,7 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <p style={{ marginBottom: 20 }}>
           <a href={`/${lang}/moderation?${new URLSearchParams({ status: (QUEUE_STATUSES as readonly string[]).includes(p.status) ? p.status : "awaiting_moderation" })}`} className={cabinet.linkAll} style={{ marginTop: 0 }}>

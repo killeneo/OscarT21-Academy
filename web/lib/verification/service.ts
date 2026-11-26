@@ -3,6 +3,8 @@
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
+import type { Notice } from "@/lib/notifications/kinds";
+import { notify } from "@/lib/notifications/service";
 import { blockingItems, parseReport, runAutoCheck, type CheckCode, type CheckReport } from "./auto-check";
 import { MAX_DOCUMENTS, type DocumentKind, type DocumentMime } from "./files";
 import { isEditable, moderationTarget, reasonRequired, type ModerationAction, type VerificationStatus } from "./state";
@@ -345,7 +347,7 @@ export async function moderationCase(profileId: string): Promise<ModerationCase 
  * A moderator's decision. Staff only (the route checks the role); nobody decides on their own profile. The
  * transition and the reason rule come from state.ts; publication follows the status (only `confirmed` is public).
  */
-export async function decide(actor: Viewer, profileId: string, action: ModerationAction, reason: string): Promise<Result<{ status: VerificationStatus }>> {
+export async function decide(actor: Viewer, profileId: string, action: ModerationAction, reason: string): Promise<Result<{ status: VerificationStatus; notices: Notice[] }>> {
   if (!isStaff(actor.role)) return { ok: false, error: "not_found" };
   if (!isUuid(profileId)) return { ok: false, error: "not_found" };
   if (reasonRequired(action) && reason.trim() === "") return { ok: false, error: "reason_required" };
@@ -363,6 +365,8 @@ export async function decide(actor: Viewer, profileId: string, action: Moderatio
       "INSERT INTO verification_events (specialist_profile_id, actor_user_id, from_status, to_status, reason) VALUES ($1, $2, $3, $4, $5)",
       [profile.id, actor.id, profile.verification_status, to, reason],
     );
-    return { ok: true, value: { status: to } };
+    // The specialist learns about the decision; the reason itself stays on the documents page.
+    const notices = profile.user_id ? [await notify(client, { userId: profile.user_id, kind: "verification_decision", entityId: profile.id, status: to })] : [];
+    return { ok: true, value: { status: to, notices } };
   });
 }
