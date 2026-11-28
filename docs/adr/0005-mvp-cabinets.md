@@ -31,6 +31,12 @@ A blocked profile cannot change them; nobody else's service can be edited or del
 - Moderators decide at `/[lang]/moderation/organizations` (reason required except for approval; nobody decides on
   their own). Decisions go to `audit_events` and notify the owner (`organization_decision`).
 
+## Catalog access
+
+Decided by the product owner on 2026-11-26: the specialist and organization catalogs and their profile pages are for
+signed-in users only (the server redirects visitors to sign in). The public landing page shows sample cards, not real
+profiles, and the catalogs are not in the sitemap.
+
 ## Not in this step
 
 - Organization staff accounts and a linked "team" of specialists (needs the tenancy decision), requests to
