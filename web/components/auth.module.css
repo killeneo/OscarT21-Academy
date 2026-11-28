@@ -115,7 +115,7 @@
   font: inherit;
   color: var(--ink);
   background: var(--white);
-  border: 1.5px solid #bcc5d3;
+  border: 1.5px solid var(--line-control);
   border-radius: var(--radius-sm);
 }
 
@@ -185,7 +185,7 @@
   text-align: center;
   cursor: pointer;
   background: var(--white);
-  border: 1.5px solid #bcc5d3;
+  border: 1.5px solid var(--line-control);
   border-radius: var(--radius-pill);
 }
 
@@ -257,7 +257,7 @@
 .social {
   color: var(--ink);
   background: var(--white);
-  border: 1.5px solid #bcc5d3;
+  border: 1.5px solid var(--line-control);
 }
 
 .social:hover {
@@ -277,7 +277,7 @@
 
 .disabledSocial:hover {
   background: var(--white);
-  border-color: #bcc5d3;
+  border-color: var(--line-control);
 }
 
 .telegramBox {
@@ -290,9 +290,9 @@
   padding: 12px 16px;
   font-weight: 600;
   font-size: 0.95rem;
-  color: #8a1c1c;
-  background: #fdeeee;
-  border: 1.5px solid #e6a9a9;
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 1.5px solid var(--danger-line);
   border-radius: var(--radius-sm);
 }
 
@@ -456,7 +456,7 @@
   font-weight: 700;
   cursor: pointer;
   background: var(--white);
-  border: 1.5px solid #bcc5d3;
+  border: 1.5px solid var(--line-control);
   border-radius: var(--radius-pill);
 }
 

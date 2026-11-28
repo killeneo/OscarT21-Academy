@@ -40,8 +40,8 @@
   margin-top: 14px;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  background: #fdf3e7;
-  border: 1px solid #e9c48f;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-line);
   border-radius: var(--radius-sm);
 }
 
@@ -132,17 +132,17 @@
 
 .pass .mark {
   color: var(--white);
-  background: #1f6b3a;
+  background: var(--success);
 }
 
 .warn .mark {
-  color: #5a3a00;
-  background: #f2c879;
+  color: var(--warning-ink);
+  background: var(--warning-fill);
 }
 
 .fail .mark {
   color: var(--white);
-  background: #a32020;
+  background: var(--danger-fill);
 }
 
 .skipped .mark {
@@ -177,7 +177,7 @@
   font: inherit;
   color: var(--ink);
   background: var(--white);
-  border: 1.5px solid #bcc5d3;
+  border: 1.5px solid var(--line-control);
   border-radius: var(--radius-sm);
 }
 
@@ -189,7 +189,7 @@
 
 .ok {
   margin-bottom: 10px;
-  color: #1f6b3a;
+  color: var(--success);
   font-weight: 700;
 }
 

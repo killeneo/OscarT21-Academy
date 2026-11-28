@@ -177,7 +177,7 @@ a.btnOutline:hover {
   max-width: 520px;
   padding: 6px;
   background: var(--white);
-  border: 1.5px solid #bcc5d3;
+  border: 1.5px solid var(--line-control);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-float);
 }
@@ -703,7 +703,7 @@ a.btnOutline:hover {
 
 .profileRating > span[aria-hidden] {
   margin-right: 4px;
-  color: #a97806;
+  color: var(--star);
 }
 
 .profileReviews {
@@ -1095,7 +1095,7 @@ a.btnOutline:hover {
   flex: none;
   width: 14px;
   height: 14px;
-  border: 1.5px solid #97a3b8;
+  border: 1.5px solid var(--line-control);
   border-radius: 4px;
 }
 
@@ -1449,7 +1449,7 @@ a.btnOutline:hover {
 }
 
 .ctaPrimary:hover {
-  background: #c9d0da;
+  background: var(--tint-gold);
 }
 
 .ctaPrimary:hover .roleLinkArrow {

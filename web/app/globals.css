@@ -27,6 +27,22 @@
   --ink-muted: #515d6e;
   --cta: var(--emerald);
   --line: #dae0e9;
+  /* Boundary of inputs, checkboxes and outlined buttons: >= 3:1 on white (3.68) and on --bg (3.40), WCAG 1.4.11. */
+  --line-control: #7b8699;
+
+  /* Status colours. Text tokens >= 4.5:1 on white and on their own *-bg; fills carry the paired text colour. */
+  --danger: #8a1c1c;
+  --danger-bg: #fdeeee;
+  --danger-line: #e6a9a9;
+  --danger-fill: #a32020; /* white text ~7.5:1 */
+  --success: #1f6b3a; /* also a fill under white text */
+  --warning: #8a5a00;
+  --warning-bg: #fdf3e7;
+  --warning-line: #e9c48f;
+  --warning-fill: #f2c879; /* with --warning-ink text */
+  --warning-ink: #5a3a00;
+  --star: #a97806; /* decorative rating star, >= 3:1 */
+  --footer-bg: #0b1f47;
 
   --radius-card: 24px;
   --radius-sm: 16px;
@@ -191,6 +207,19 @@ html[data-contrast="high"] {
   --tint-teal: #ffffff;
   --tint-gold: #ffffff;
   --tint-sand: #ffffff;
+  --line-control: #000000;
+  --danger: #000000;
+  --danger-bg: #ffffff;
+  --danger-line: #000000;
+  --danger-fill: #000000;
+  --success: #000000;
+  --warning: #000000;
+  --warning-bg: #ffffff;
+  --warning-line: #000000;
+  --warning-fill: #000000;
+  --warning-ink: #ffffff;
+  --star: #000000;
+  --footer-bg: #ffffff;
 }
 
 /* High contrast, yellow on black. Buttons are yellow with black text (text uses --white, now black). */
@@ -210,6 +239,19 @@ html[data-contrast="dark"] {
   --tint-teal: #000000;
   --tint-gold: #000000;
   --tint-sand: #000000;
+  --line-control: #ffee00;
+  --danger: #ffee00;
+  --danger-bg: #000000;
+  --danger-line: #ffee00;
+  --danger-fill: #ffee00;
+  --success: #ffee00;
+  --warning: #ffee00;
+  --warning-bg: #000000;
+  --warning-line: #ffee00;
+  --warning-fill: #ffee00;
+  --warning-ink: #000000;
+  --star: #ffee00;
+  --footer-bg: #000000;
 }
 
 html[data-contrast] input,
@@ -251,6 +293,7 @@ html[data-contrast] img {
   :root {
     --ink-muted: #2a3342;
     --line: #5b6a80;
+    --line-control: #4a5568;
   }
 }
 

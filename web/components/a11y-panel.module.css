@@ -129,7 +129,7 @@
   text-align: center;
   cursor: pointer;
   background: var(--white);
-  border: 1.5px solid #858fa3;
+  border: 1.5px solid var(--line-control);
   border-radius: 14px;
 }
 
@@ -159,7 +159,7 @@
   font-weight: 600;
   cursor: pointer;
   background: var(--white);
-  border: 1.5px solid #858fa3;
+  border: 1.5px solid var(--line-control);
   border-radius: 14px;
 }
 
@@ -215,7 +215,7 @@
   color: var(--ink-muted);
   cursor: not-allowed;
   background: var(--white);
-  border-color: #858fa3;
+  border-color: var(--line-control);
   opacity: 0.7;
 }
 

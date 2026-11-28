@@ -42,8 +42,8 @@
 }
 
 .statusStop {
-  color: #8a1c1c;
-  background: #fdeeee;
+  color: var(--danger);
+  background: var(--danger-bg);
 }
 
 .facts {
@@ -99,9 +99,9 @@
 }
 
 .danger {
-  color: #8a1c1c;
+  color: var(--danger);
   background: var(--white);
-  border-color: #e6a9a9;
+  border-color: var(--danger-line);
 }
 
 .primary:disabled,
@@ -122,13 +122,13 @@
   font: inherit;
   color: var(--ink);
   background: var(--white);
-  border: 1.5px solid #bcc5d3;
+  border: 1.5px solid var(--line-control);
   border-radius: var(--radius-sm);
 }
 
 .error {
   margin-bottom: 10px;
-  color: #8a1c1c;
+  color: var(--danger);
 }
 
 .empty {
