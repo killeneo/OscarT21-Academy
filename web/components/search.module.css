@@ -15,8 +15,14 @@
   justify-content: space-between;
   gap: 8px 20px;
   width: min(1200px, 100% - 32px);
-  min-height: 68px;
+  min-height: 64px;
+  padding-block: 8px;
   margin-inline: auto;
+}
+
+/* Second row: all sections on one line; on narrow screens it scrolls sideways instead of wrapping. */
+.appNavBar {
+  border-top: 1px solid var(--line);
 }
 
 .logo {
@@ -31,15 +37,50 @@
 
 .appNav {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
+  width: min(1200px, 100% - 32px);
+  padding-block: 6px;
+  margin-inline: auto;
+  overflow-x: auto;
 }
 
 .appNav a {
-  padding: 8px 18px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
   font-weight: 700;
+  white-space: nowrap;
   text-decoration: none;
   border-radius: var(--radius-pill);
+}
+
+@media (max-width: 560px) {
+  /* Small screens: the header scrolls away with the page instead of covering a third of it. */
+  .appHeader {
+    position: static;
+  }
+
+  .appBar {
+    flex-wrap: nowrap;
+  }
+
+  .userName {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  /* Only the logo mark is shown; the brand name stays in the link's accessible name. */
+  .logoText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
 }
 
 .appNav a:hover {
@@ -165,7 +206,7 @@
   display: flex;
   grid-area: cats;
   gap: 8px;
-  padding-bottom: 4px;
+  padding-bottom: 10px;
   overflow-x: auto;
 }
 
@@ -228,7 +269,8 @@
 }
 
 .field label,
-.field legend {
+.field legend,
+.fieldLabel {
   font-size: 0.95rem;
   font-weight: 700;
 }

@@ -18,14 +18,14 @@ const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace
  * Server-side gate of every administration page: signed-out visitors go to log in; everyone who is not an
  * administrator (moderators included) gets the same 404 as for a page that does not exist.
  */
-async function adminOnly(lang: Locale, here: string): Promise<SessionUser> {
+export async function adminOnly(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
   if (user.role !== "admin") notFound();
   return user;
 }
 
-function Frame({ lang, user, section, m, children }: { lang: Locale; user: SessionUser; section: Section; m: Messages; children: ReactNode }) {
+export function Frame({ lang, user, section, m, children }: { lang: Locale; user: SessionUser; section: Section; m: Messages; children: ReactNode }) {
   const t = m.admin;
   return (
     <>
@@ -47,6 +47,12 @@ function Frame({ lang, user, section, m, children }: { lang: Locale; user: Sessi
                 </a>
               </li>
             ))}
+            <li>
+              {/* Complaints are shared with moderators, so they live in the moderation section (ADR 0009). */}
+              <a href={`/${lang}/moderation/complaints`} className={v.tab}>
+                {t.tabs.complaints}
+              </a>
+            </li>
           </ul>
         </nav>
         {children}
@@ -146,7 +152,11 @@ async function UsersBody({ lang, searchParams }: { lang: Locale; searchParams: P
           {rows.map((u) => (
             <li key={u.id} className={requests.item}>
               <div className={requests.head}>
-                <p className={requests.who}>{u.displayName || u.email || "—"}</p>
+                <p className={requests.who}>
+                  <a href={`${here}/${u.id}`} aria-label={fill(t.userCard.open, { name: u.displayName || u.email || "—" })}>
+                    {u.displayName || u.email || "—"}
+                  </a>
+                </p>
                 <p className={`${requests.status} ${u.status === "suspended" ? requests.statusStop : ""}`}>{t.statuses[u.status]}</p>
               </div>
               <dl className={requests.facts}>

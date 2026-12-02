@@ -1,5 +1,6 @@
 import { db } from "@/lib/auth/db";
 import { fail, hasSameOrigin, ok, parseDisplayName, readJson } from "@/lib/auth/http";
+import { allow } from "@/lib/auth/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
 
 /**
@@ -11,6 +12,7 @@ export async function POST(req: Request) {
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
+    if (!(await allow(`account-name:user:${user.id}`, 60, 3600))) return fail("rate_limited", 429);
     const body = await readJson(req);
     const displayName = parseDisplayName(body?.displayName);
     if (displayName === null) return fail("invalid_input", 400);

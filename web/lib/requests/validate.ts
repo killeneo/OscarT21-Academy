@@ -14,6 +14,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SLUG_RE = /^[a-z_]{1,40}$/;
 
 export const COMMENT_MAX = 1000;
+/** Long enough for a weekly schedule copied from a child's availability (lib/cabinet/availability.ts). */
+export const CONTACT_TIME_MAX = 300;
 export const REASON_MAX = 500;
 
 export function isUuid(value: unknown): value is string {
@@ -64,7 +66,7 @@ export function parseRequestInput(body: Record<string, unknown> | null, isCatego
   const helpDirection = typeof body.helpDirection === "string" && SLUG_RE.test(body.helpDirection) && isCategory(body.helpDirection) ? body.helpDirection : null;
   const fmt = body.preferredFormat;
   const preferredFormat = fmt === "online" || fmt === "offline" || fmt === "any" ? fmt : null;
-  const contactTime = body.contactTime === undefined || body.contactTime === "" ? "" : line(body.contactTime, 0, 100);
+  const contactTime = body.contactTime === undefined || body.contactTime === "" ? "" : line(body.contactTime, 0, CONTACT_TIME_MAX);
   const comment = freeText(body.comment, COMMENT_MAX);
   if (!contactName || !contactPhone || !helpDirection || !preferredFormat || contactTime === null || comment === null) return null;
   return { specialistId: body.specialistId.toLowerCase(), contactName, contactPhone, helpDirection, preferredFormat, contactTime, comment };

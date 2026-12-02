@@ -50,8 +50,12 @@ function diskStorage(dir: string): DocumentStorage {
   };
 }
 
-/** The configured store, or null when uploads are not configured (production without DOCUMENT_STORAGE_DIR). */
-export function documentStorage(): DocumentStorage | null {
+/**
+ * The configured store, or null when uploads are not configured (production without DOCUMENT_STORAGE_DIR).
+ * `area` keeps other kinds of private files (chat attachments) in their own subdirectory of the same root.
+ */
+export function documentStorage(area?: "chat"): DocumentStorage | null {
   const dir = directory();
-  return dir ? diskStorage(dir) : null;
+  if (!dir) return null;
+  return diskStorage(area ? path.join(dir, area) : dir);
 }

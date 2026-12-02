@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { CONTACT_TIME_MAX } from "@/lib/requests/validate";
 import type { Messages } from "@/lib/i18n";
 import { postJson } from "./recovery-forms";
 import styles from "./auth.module.css";
@@ -21,6 +22,30 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The parent's children that have a weekly schedule; picking one fills "convenient time" with an editable copy.
+  const [schedules, setSchedules] = useState<{ id: string; title: string; summary: string }[]>([]);
+  const [scheduleId, setScheduleId] = useState("");
+  const [contactTime, setContactTime] = useState("");
+  const typed = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/children?lang=${encodeURIComponent(lang)}`, { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { children?: { id: string; title: string; summary: string }[] } | null) => {
+        const list = Array.isArray(data?.children) ? data.children : [];
+        if (!live || list.length === 0) return;
+        setSchedules(list);
+        // Prefill with the first child's schedule unless the parent already typed; they can change or remove it.
+        if (typed.current) return;
+        setScheduleId(list[0].id);
+        setContactTime(list[0].summary);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [lang]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -107,11 +132,44 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
             <option value="offline">{m.formats.offline}</option>
           </select>
         </div>
+        {schedules.length > 0 ? (
+          <div className={styles.field}>
+            <label htmlFor={`${uid}-sched`}>{f.fromSchedule}</label>
+            <select
+              id={`${uid}-sched`}
+              className={styles.input}
+              value={scheduleId}
+              aria-controls={`${uid}-time`}
+              onChange={(e) => {
+                setScheduleId(e.target.value);
+                setContactTime(schedules.find((c) => c.id === e.target.value)?.summary ?? "");
+              }}
+            >
+              <option value="">{f.fromScheduleNone}</option>
+              {schedules.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <div className={styles.field}>
           <label htmlFor={`${uid}-time`}>{f.time}</label>
-          <input id={`${uid}-time`} name="contactTime" className={styles.input} maxLength={100} aria-describedby={`${uid}-time-hint`} />
+          <input
+            id={`${uid}-time`}
+            name="contactTime"
+            className={styles.input}
+            maxLength={CONTACT_TIME_MAX}
+            value={contactTime}
+            onChange={(e) => {
+              typed.current = true;
+              setContactTime(e.target.value);
+            }}
+            aria-describedby={`${uid}-time-hint`}
+          />
           <p id={`${uid}-time-hint`} className={styles.hint}>
-            {f.timeHint}
+            {schedules.length > 0 ? f.scheduleHint : f.timeHint}
           </p>
         </div>
         <div className={styles.field}>

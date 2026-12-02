@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  canSubmitOrganization, childAge, normalizeEmail, normalizePhone, normalizeWebsite, orgModerationActions, orgModerationTarget,
+  canSubmitOrganization, parseSpecialistNeeds, childAge, normalizeEmail, normalizePhone, normalizeWebsite, orgModerationActions, orgModerationTarget,
   orgReasonRequired, parseChild, parseOrganization, parseService, statusAfterEdit,
 } from "../lib/cabinet/validate.ts";
 
@@ -18,12 +18,26 @@ test("a service needs a title, a format and a price; duration is optional", () =
 
 test("a child is only a label, a birth year for age 0..18 and known directions", () => {
   const isCat = (s) => s === "tutor" || s === "aba";
-  assert.deepEqual(parseChild({ label: " Elder ", birthYear: 2019, directions: ["tutor", "tutor", "aba"] }, isCat, 2026), { label: "Elder", birthYear: 2019, directions: ["tutor", "aba"] });
+  assert.deepEqual(parseChild({ label: " Elder ", birthYear: 2019, directions: ["tutor", "tutor", "aba"] }, isCat, 2026), { label: "Elder", birthYear: 2019, directions: ["tutor", "aba"], needs: [], needsOther: "" });
   assert.equal(childAge(2019, 2026), 7);
   for (const bad of [{ birthYear: 2007, directions: [] }, { birthYear: 2027, directions: [] }, { birthYear: 2020, directions: ["unknown"] }, { birthYear: 2020, directions: "tutor" }, { label: "x".repeat(41), birthYear: 2020, directions: [] }, { birthYear: 2020, directions: Array(11).fill("tutor") }]) {
     assert.equal(parseChild(bad, isCat, 2026), null, JSON.stringify(bad).slice(0, 50));
   }
   assert.equal(parseChild({ birthYear: 2020, directions: [], diagnosis: "x", name: "Ali" }, isCat, 2026).label, "", "unknown fields are ignored");
+  // Ticked notes: only the fixed list, deduplicated and in list order; free text and unknown slugs are refused.
+  assert.deepEqual(parseChild({ birthYear: 2020, directions: [], needs: ["pace", "speech", "pace"] }, isCat, 2026).needs, ["speech", "pace"]);
+  // "Other" needs a one-line note; without it (or without the tick) the note is dropped.
+  assert.deepEqual(parseChild({ birthYear: 2020, directions: [], needs: ["other", "pace"], needsOther: "  Loves  trains " }, isCat, 2026), { label: "", birthYear: 2020, directions: [], needs: ["pace", "other"], needsOther: "Loves trains" });
+  assert.deepEqual(parseChild({ birthYear: 2020, directions: [], needs: ["other"], needsOther: " " }, isCat, 2026).needs, []);
+  assert.equal(parseChild({ birthYear: 2020, directions: [], needs: [], needsOther: "stale" }, isCat, 2026).needsOther, "");
+  for (const bad of [{ needs: ["other"], needsOther: "x".repeat(201) }, { needs: ["other"], needsOther: 5 }, { needs: ["other"], needsOther: "a\u0000b" }]) assert.equal(parseChild({ birthYear: 2020, directions: [], ...bad }, isCat, 2026), null, JSON.stringify(bad).slice(0, 40));
+  for (const bad of ["autism", ["autism"], ["pace", 5], "pace", [{}]]) assert.equal(parseChild({ birthYear: 2020, directions: [], needs: bad }, isCat, 2026), null, JSON.stringify(bad));
+});
+
+test("a specialist ticks needs from the fixed list without \"other\"", () => {
+  assert.deepEqual(parseSpecialistNeeds(["pace", "speech", "pace"]), ["speech", "pace"]);
+  assert.deepEqual(parseSpecialistNeeds([]), []);
+  for (const bad of [undefined, "pace", ["other"], ["autism"], ["pace", 1], [{}], Array(11).fill("pace")]) assert.equal(parseSpecialistNeeds(bad), null, JSON.stringify(bad));
 });
 
 test("organization contacts: phone digits, https links only, plain e-mail", () => {

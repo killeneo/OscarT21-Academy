@@ -33,7 +33,7 @@ export type OnboardingInitial = {
 export type ProfileLock = "none" | "partial" | "full";
 
 type Props = {
-  role: "parent" | "specialist" | "organization";
+  role: "parent" | "individual" | "specialist" | "organization";
   lang: string;
   m: Messages["onboarding"];
   auth: Messages["auth"];
@@ -103,7 +103,7 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
         } else if (mode === "settings") {
           setSaved(true);
         } else {
-          router.replace(role === "parent" ? `/${lang}` : `/${lang}/account`);
+          router.replace(role === "parent" || role === "individual" ? `/${lang}` : `/${lang}/account`);
         }
         router.refresh();
         return;
@@ -319,7 +319,7 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
               </button>
             )}
             {mode === "onboarding" ? (
-              <a className={styles.forgot} style={{ justifySelf: "center" }} href={role === "parent" ? `/${lang}` : `/${lang}/account`}>
+              <a className={styles.forgot} style={{ justifySelf: "center" }} href={role === "parent" || role === "individual" ? `/${lang}` : `/${lang}/account`}>
                 {m.later}
               </a>
             ) : null}

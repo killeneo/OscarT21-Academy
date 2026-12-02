@@ -1,6 +1,6 @@
 // Pure validation of the post-registration profile (no imports, unit-tested with node --test).
 
-export type Role = "parent" | "specialist" | "organization" | "moderator" | "admin";
+export type Role = "parent" | "individual" | "specialist" | "organization" | "moderator" | "admin";
 
 export type SpecialistInput = {
   displayName: string;
@@ -25,6 +25,7 @@ export type OrganizationInput = { name: string; orgType: "school" | "center" | "
 export type Parsed =
   | { ok: true; role: "specialist"; data: SpecialistInput }
   | { ok: true; role: "parent"; data: ParentInput }
+  | { ok: true; role: "individual"; data: ParentInput }
   | { ok: true; role: "organization"; data: OrganizationInput }
   | { ok: false };
 
@@ -71,7 +72,8 @@ export function parseOnboarding(role: Role, body: Record<string, unknown>, isCit
   if (!isCity(body.city)) return { ok: false };
   const city = body.city as string;
 
-  if (role === "parent") return { ok: true, role, data: { city } };
+  // A parent and an individual give only a city here (an individual's optional notes are a separate, consented step).
+  if (role === "parent" || role === "individual") return { ok: true, role, data: { city } };
 
   if (role === "organization") {
     const name = text(body.name, 1, 160);

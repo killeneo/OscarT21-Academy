@@ -33,6 +33,9 @@ export type ErrorCode =
   | "reason_required"
   | "already_exists"
   | "limit_reached"
+  | "chat_closed"
+  | "slot_taken"
+  | "translation_failed"
   | "server_error";
 
 export function ok(data: Record<string, unknown> = {}, status = 200) {

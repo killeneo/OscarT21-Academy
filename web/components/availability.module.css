@@ -1,0 +1,216 @@
+.editor {
+  display: grid;
+  gap: 14px;
+}
+
+.presets {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--tint-sand);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  font-weight: 800;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  clear: both;
+}
+
+.chip {
+  min-height: 40px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--forest);
+  cursor: pointer;
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-pill);
+}
+
+.chip:hover {
+  background: var(--tint-emerald);
+}
+
+.presets .chips + p {
+  margin: 8px 0 0;
+}
+
+/* The week table */
+.gridWrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.grid {
+  width: 100%;
+  min-width: 280px;
+  border-collapse: separate;
+  border-spacing: 3px 0;
+  table-layout: fixed;
+  user-select: none;
+}
+
+.grid:focus {
+  outline: none;
+}
+
+.corner {
+  width: 52px;
+}
+
+.dayHead {
+  padding: 0 0 6px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.dayHead abbr {
+  text-decoration: none;
+}
+
+.timeHead {
+  padding: 0 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+  transform: translateY(-0.55em);
+}
+
+.cell {
+  height: 20px;
+  padding: 0;
+  cursor: pointer;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-top-color: transparent;
+  touch-action: manipulation;
+}
+
+.hourRow .cell {
+  border-top-color: var(--line-control);
+}
+
+.cell:hover {
+  background: var(--tint-emerald);
+}
+
+.cellOn,
+.cellOn:hover {
+  background: var(--cta);
+  border-color: var(--cta);
+}
+
+.hourRow .cellOn {
+  border-top-color: var(--white);
+}
+
+.cell:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 3px solid var(--forest);
+  outline-offset: 1px;
+}
+
+/* In forced-colours / high-contrast modes the fill is replaced by a mark. */
+@media (forced-colors: active) {
+  .cellOn::after {
+    content: "✓";
+    display: block;
+    font-size: 0.7rem;
+    line-height: 18px;
+    text-align: center;
+  }
+}
+
+.gridTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.clearDays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.small {
+  min-height: 36px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--forest);
+  cursor: pointer;
+  background: var(--white);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.small:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.time {
+  min-height: 40px;
+  padding: 0 6px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: 8px;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+
+.preview {
+  flex: 1 1 280px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tz {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .corner {
+    width: 40px;
+  }
+  .grid {
+    border-spacing: 2px 0;
+  }
+  .cell {
+    height: 24px;
+  }
+}

@@ -1,0 +1,132 @@
+.section {
+  margin: 24px 0 32px;
+}
+
+.sectionTitle {
+  font-size: 1.375rem;
+  margin: 0 0 4px;
+}
+
+.muted {
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+/* Seven day columns on wide screens; one column per row on phones (the list stays in reading order). */
+.week {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.weekCompact {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 1100px) {
+  .week {
+    grid-template-columns: 1fr;
+  }
+}
+
+.day {
+  border: 1px solid var(--line-control);
+  border-radius: 12px;
+  padding: 8px;
+  min-height: 96px;
+  background: var(--white);
+}
+
+.today {
+  border-width: 2px;
+  border-color: var(--emerald);
+}
+
+.dayTitle {
+  font-size: 1rem;
+  margin: 0 0 6px;
+}
+
+.dayDate {
+  display: block;
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+
+.lessons {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.lesson {
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--tint-emerald);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.lesson p {
+  margin: 0;
+}
+
+.time {
+  font-weight: 700;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 4px;
+}
+
+.next {
+  margin-top: 16px;
+  border: 1px solid var(--line-control);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--white);
+}
+
+.nextWhen {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 4px 0;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.facts dt {
+  font-weight: 700;
+}
+
+.facts dd {
+  margin: 0;
+}

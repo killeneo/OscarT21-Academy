@@ -2,7 +2,7 @@
 
 export const CATEGORY_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "en"] as const;
 export type CategoryLocale = (typeof CATEGORY_LOCALES)[number];
-export const ROLES = ["parent", "specialist", "organization", "moderator", "admin"] as const;
+export const ROLES = ["parent", "individual", "specialist", "organization", "moderator", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 export const USER_STATUSES = ["active", "suspended"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];

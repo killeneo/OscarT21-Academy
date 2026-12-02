@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
 import { requestStatusRecipient, type Notice } from "@/lib/notifications/kinds";
 import { notify } from "@/lib/notifications/service";
+import { endSeriesOfRequest } from "@/lib/lessons/service";
 import { isUuid } from "./validate";
 import { nextStatus, type Actor, type RequestAction, type RequestStatus } from "./state";
 import type { RequestInput } from "./validate";
@@ -25,11 +26,16 @@ export type RequestRow = {
   /** Phone and name of the parent. Only ever filled for the addressed specialist. */
   contactName: string | null;
   contactPhone: string | null;
+  /**
+   * For the specialist only: whether the request came from an individual (help for themself) rather than a parent
+   * (help for a child), ADR 0011. A neutral label only; nothing about the person's needs. Null for the sender's view.
+   */
+  forSelf: boolean | null;
 };
 
 type Tx<T> = (client: PoolClient) => Promise<T>;
 
-async function transaction<T>(fn: Tx<T>): Promise<T> {
+export async function transaction<T>(fn: Tx<T>): Promise<T> {
   const client = await db().connect();
   try {
     await client.query("BEGIN");
@@ -109,6 +115,8 @@ export async function applyAction(
       [requestId, to, reason],
     );
     await client.query("INSERT INTO service_request_events (request_id, actor_user_id, from_status, to_status) VALUES ($1, $2, $3, $4)", [requestId, userId, r.status, to]);
+    // A cancelled or completed request ends its regular lessons and frees the booked time.
+    if (to === "cancelled" || to === "completed") await endSeriesOfRequest(client, requestId, userId);
     // TZ 4, step 9: the other side hears about the change (never the actor about their own action).
     const recipient = requestStatusRecipient(actor, r.parent_user_id, r.specialist_user_id);
     const notices = recipient ? [await notify(client, { userId: recipient, kind: "request_status", entityId: requestId, status: to })] : [];
@@ -134,12 +142,35 @@ export async function listForParent(userId: string): Promise<RequestRow[]> {
 export async function listForSpecialist(userId: string): Promise<RequestRow[]> {
   const { rows } = await db().query(
     `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
-            r.decline_reason, r.contact_name, r.contact_phone, r.contact_name AS counterpart_name, p.id AS specialist_id
+            r.decline_reason, r.contact_name, r.contact_phone, r.contact_name AS counterpart_name, p.id AS specialist_id,
+            (c.role = 'individual') AS for_self
        FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+       JOIN users c ON c.id = r.parent_user_id
       WHERE p.user_id = $1 ORDER BY r.created_at DESC LIMIT ${LIMIT}`,
     [userId],
   );
   return rows.map((r) => toRow(r, true));
+}
+
+/**
+ * One request, for either side: the parent who sent it or the owner of the addressed profile. Anyone else gets null
+ * (the page answers 404, as for an unknown id). The parent's phone is filled only for the specialist.
+ */
+export async function getRequestForUser(userId: string, requestId: string): Promise<(RequestRow & { side: Actor }) | null> {
+  if (!isUuid(requestId)) return null;
+  const { rows } = await db().query(
+    `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
+            r.decline_reason, r.contact_name, r.contact_phone, p.id AS specialist_id,
+            CASE WHEN p.user_id = $1 THEN r.contact_name ELSE p.display_name END AS counterpart_name,
+            (p.user_id = $1) AS for_specialist, (c.role = 'individual') AS for_self
+       FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+       JOIN users c ON c.id = r.parent_user_id
+      WHERE r.id = $2::uuid AND (r.parent_user_id = $1 OR p.user_id = $1)`,
+    [userId, requestId],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return { ...toRow(r, r.for_specialist), side: r.for_specialist ? "specialist" : "parent" };
 }
 
 /** The parent's currently open request to this specialist, if any (used to replace the form with a status). */
@@ -179,5 +210,6 @@ function toRow(r: any, forSpecialist: boolean): RequestRow {
     specialistId: r.specialist_id,
     contactName: forSpecialist ? r.contact_name : null,
     contactPhone: forSpecialist ? r.contact_phone : null,
+    forSelf: forSpecialist ? r.for_self === true : null,
   };
 }

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { getOrganization, ORG_PAGE_SIZE, ownOrganization, searchOrganizations, type OrgFilters } from "@/lib/cabinet/service";
 import { canSubmitOrganization, canEditOrganization } from "@/lib/cabinet/validate";
+import { allow } from "@/lib/auth/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import { isCity } from "@/lib/geo";
 import { getMessages, type Locale, type Messages } from "@/lib/i18n";
@@ -149,6 +150,20 @@ async function CatalogBody({ lang, searchParams }: { lang: Locale; searchParams:
   const user = await signedIn(lang, here);
   const m = getMessages(lang);
   const t = m.organizations;
+  // Same protection as the specialist catalog: a script hammering the search is slowed down.
+  if (!(await allow(`org-catalog:user:${user.id}`, 120, 60))) {
+    return (
+      <>
+        <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="organizations" />
+        <main id="main" className={cabinet.page}>
+          <Top eyebrow={m.common.brand} title={t.catalogTitle} subtitle={t.catalogSubtitle} />
+          <div role="alert" className={`${cabinet.note} ${cabinet.noteWarn} ${v.section}`}>
+            <strong>{m.search.errorTitle}</strong> {m.search.errorText}
+          </div>
+        </main>
+      </>
+    );
+  }
   const { rows, total } = await searchOrganizations(f);
   const pages = Math.max(1, Math.ceil(total / ORG_PAGE_SIZE));
   const href = (page: number) => {

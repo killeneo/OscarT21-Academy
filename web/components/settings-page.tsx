@@ -6,8 +6,8 @@ import { getMessages, localeNames, type Locale } from "@/lib/i18n";
 import { EMAIL_LOCALES } from "@/lib/notifications/kinds";
 import { notificationPreferences } from "@/lib/notifications/service";
 import { NotificationSettingsForm } from "./notification-forms";
-import { ChildrenEditor, ServicesEditor } from "./cabinet-forms";
-import { listChildren, listServices } from "@/lib/cabinet/service";
+import { ChildrenEditor, SelfNeedsEditor, ServicesEditor, SpecialistNeedsEditor } from "./cabinet-forms";
+import { getSelfNeeds, getSpecialistNeeds, listChildren, listServices } from "@/lib/cabinet/service";
 import { MAX_CHILDREN, MAX_SERVICES } from "@/lib/cabinet/validate";
 import { listCategories } from "@/lib/search/specialists";
 import { AppHeader } from "./app-header";
@@ -17,6 +17,7 @@ import { loadRoleProfile } from "./role-profile-data";
 import { AccountForm, PasswordForm } from "./settings-forms";
 import cabinet from "./cabinet.module.css";
 import styles from "./profile.module.css";
+import { isClient, isSelfServiceRole } from "@/lib/auth/roles";
 
 /** Settings of the signed-in user, for every role. Everything shown and saved here is the user's own. */
 async function Body({ lang }: { lang: Locale }) {
@@ -27,16 +28,19 @@ async function Body({ lang }: { lang: Locale }) {
 
   const { rows } = await db().query<{ has_password: boolean }>("SELECT password_hash IS NOT NULL AS has_password FROM users WHERE id = $1", [user.id]);
   const hasPassword = rows[0]?.has_password === true;
-  const selfRole = user.role === "parent" || user.role === "specialist" || user.role === "organization" ? user.role : null;
+  const selfRole = isSelfServiceRole(user.role) ? user.role : null;
   const profile = selfRole ? await loadRoleProfile(user, lang) : null;
   const prefs = await notificationPreferences(user.id);
   const n = m.notifications;
   const currentYear = new Date().getUTCFullYear();
   const services = selfRole === "specialist" && profile?.specialistProfileId ? await listServices(profile.specialistProfileId) : null;
+  const specialistNeeds = selfRole === "specialist" && profile?.specialistProfileId ? await getSpecialistNeeds(user.id) : null;
   const nf = new Intl.NumberFormat(localeNames[lang].numbers, { maximumFractionDigits: 0 });
   const children = selfRole === "parent" ? await listChildren(user.id) : null;
+  const selfNeeds = selfRole === "individual" ? await getSelfNeeds(user.id) : null;
+  const dateFmt = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "long" });
   const childCategories = children ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
-  const profileText = selfRole === "specialist" ? m.onboarding.specText : selfRole === "organization" ? m.onboarding.orgText : s.parentText;
+  const profileText = selfRole === "specialist" ? m.onboarding.specText : selfRole === "organization" ? m.onboarding.orgText : selfRole === "individual" ? s.individualText : s.parentText;
 
   return (
     <>
@@ -83,31 +87,6 @@ async function Body({ lang }: { lang: Locale }) {
             )}
           </section>
 
-          {services ? (
-            <section className={cabinet.card} aria-labelledby="set-services">
-              <h2 id="set-services" className={cabinet.cardTitle}>
-                {m.services.title}
-              </h2>
-              <p className={styles.cardIntro}>{m.services.intro}</p>
-              <ServicesEditor
-                m={m.services}
-                services={services}
-                priceTexts={Object.fromEntries(services.map((s) => [s.id, m.services.priceValue.replace("{price}", nf.format(s.price))]))}
-                max={MAX_SERVICES}
-              />
-            </section>
-          ) : null}
-
-          {children ? (
-            <section className={cabinet.card} aria-labelledby="set-children">
-              <h2 id="set-children" className={cabinet.cardTitle}>
-                {m.parent.children.title}
-              </h2>
-              <p className={styles.cardIntro}>{m.parent.children.intro}</p>
-              <ChildrenEditor m={m.parent} items={children} categories={childCategories} currentYear={currentYear} max={MAX_CHILDREN} />
-            </section>
-          ) : null}
-
           <section className={cabinet.card} aria-labelledby="set-notify">
             <h2 id="set-notify" className={cabinet.cardTitle}>
               {n.settings.title}
@@ -123,8 +102,58 @@ async function Body({ lang }: { lang: Locale }) {
             ) : null}
           </section>
 
+          {services ? (
+            <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-services">
+              <h2 id="set-services" className={cabinet.cardTitle}>
+                {m.services.title}
+              </h2>
+              <p className={styles.cardIntro}>{m.services.intro}</p>
+              <ServicesEditor
+                m={m.services}
+                services={services}
+                priceTexts={Object.fromEntries(services.map((s) => [s.id, m.services.priceValue.replace("{price}", nf.format(s.price))]))}
+                max={MAX_SERVICES}
+              />
+            </section>
+          ) : null}
+
+          {specialistNeeds ? (
+            <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-needs">
+              <h2 id="set-needs" className={cabinet.cardTitle}>
+                {m.profile.workWithTitle}
+              </h2>
+              <p className={styles.cardIntro}>{m.profile.workWithIntro}</p>
+              <SpecialistNeedsEditor m={m.parent.children} initial={specialistNeeds} errors={m.parent.errors} />
+            </section>
+          ) : null}
+
+          {selfNeeds ? (
+            <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-self-needs">
+              <h2 id="set-self-needs" className={cabinet.cardTitle}>
+                {m.individual.needsTitle}
+              </h2>
+              <p className={styles.cardIntro}>{m.individual.needsIntro}</p>
+              <SelfNeedsEditor
+                m={m.individual}
+                initial={selfNeeds.needs}
+                consentAt={selfNeeds.consentAt ? dateFmt.format(selfNeeds.consentAt) : null}
+                errors={m.parent.errors}
+              />
+            </section>
+          ) : null}
+
+          {children ? (
+            <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-children">
+              <h2 id="set-children" className={cabinet.cardTitle}>
+                {m.parent.children.title}
+              </h2>
+              <p className={styles.cardIntro}>{m.parent.children.intro}</p>
+              <ChildrenEditor m={m.parent} items={children} categories={childCategories} currentYear={currentYear} max={MAX_CHILDREN} scheduleHref={`/${lang}/account`} />
+            </section>
+          ) : null}
+
           {selfRole && profile ? (
-            <section className={cabinet.card} aria-labelledby="set-profile">
+            <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-profile">
               <h2 id="set-profile" className={cabinet.cardTitle}>
                 {s.profileTitle}
               </h2>
@@ -146,11 +175,11 @@ async function Body({ lang }: { lang: Locale }) {
                 initial={profile.initial}
                 lock={profile.lock}
                 mode="settings"
-                needsVerification={selfRole !== "parent" && user.email !== null && !user.emailVerified}
+                needsVerification={!isClient(selfRole) && user.email !== null && !user.emailVerified}
               />
             </section>
           ) : (
-            <section className={cabinet.card}>
+            <section className={`${cabinet.card} ${styles.settingsWide}`}>
               <p className={cabinet.muted}>{m.cabinet.staffNote}</p>
             </section>
           )}

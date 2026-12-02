@@ -366,7 +366,7 @@ export function Faq({ m }: { m: Messages["faq"] }) {
 }
 
 export function Roles({ m, lang }: { m: Messages["roles"]; lang: string }) {
-  const roles = ["specialist", "parent", "organization"] as const;
+  const roles = ["specialist", "parent", "individual", "organization"] as const;
   return (
     <section id="roles" className={`${styles.section} ${styles.altBg} ${styles.rolesSection}`} aria-labelledby="roles-title">
       <div className={`${styles.wrap} ${styles.rolesLayout}`}>

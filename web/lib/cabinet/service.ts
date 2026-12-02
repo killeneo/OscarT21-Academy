@@ -4,12 +4,13 @@ import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
 import type { Notice } from "@/lib/notifications/kinds";
 import { notify } from "@/lib/notifications/service";
-import { escapeLike } from "@/lib/search/params";
+import { everyWordMatches, relevance } from "@/lib/search/sql";
 import {
   MAX_CHILDREN, MAX_SERVICES, orgModerationTarget, orgReasonRequired, statusAfterEdit,
   canEditOrganization, canSubmitOrganization,
   type ChildInput, type OrgAction, type OrganizationInput, type OrgStatus, type ServiceInput,
 } from "./validate";
+import { storedAvailability, type Availability } from "./availability";
 
 export type CabinetError = "not_found" | "forbidden" | "limit" | "invalid_transition" | "reason_required";
 export type Result<T> = { ok: true; value: T } | { ok: false; error: CabinetError };
@@ -104,12 +105,24 @@ export async function isFavorite(userId: string, profileId: string): Promise<boo
   return ((await db().query("SELECT 1 FROM favorite_specialists WHERE user_id = $1 AND specialist_profile_id = $2", [userId, profileId])).rowCount ?? 0) > 0;
 }
 
-export type ShortProfile = { id: string; displayName: string; categoryName: Record<string, string>; city: string };
+export type ShortProfile = {
+  id: string;
+  displayName: string;
+  categoryName: Record<string, string>;
+  city: string;
+  priceFrom: number;
+  priceTo: number;
+  ratingAvg: number;
+  reviewsCount: number;
+  verified: boolean;
+};
 
 /** The user's favourites / recently viewed profiles that are still public. */
 async function shortList(table: "favorite_specialists" | "profile_views", order: string, userId: string, limit: number): Promise<ShortProfile[]> {
   const { rows } = await db().query<ShortProfile>(
-    `SELECT p.id, p.display_name AS "displayName", c.name AS "categoryName", p.city
+    `SELECT p.id, p.display_name AS "displayName", c.name AS "categoryName", p.city,
+            p.price_from AS "priceFrom", p.price_to AS "priceTo", p.rating_avg::float8 AS "ratingAvg",
+            p.reviews_count AS "reviewsCount", (p.verification_status = 'confirmed') AS verified
        FROM ${table} t JOIN specialist_profiles p ON p.id = t.specialist_profile_id JOIN specialist_categories c ON c.slug = p.category
       WHERE t.user_id = $1 AND p.is_published AND NOT EXISTS (SELECT 1 FROM users ou WHERE ou.id = p.user_id AND ou.status <> 'active')
       ORDER BY ${order} LIMIT $2`,
@@ -140,14 +153,81 @@ export async function clearViews(userId: string): Promise<void> {
 
 // ---------- Parent: children ----------
 
-export type ChildRow = ChildInput & { id: string };
+export type ChildRow = ChildInput & { id: string; availability: Availability };
 
 export async function listChildren(userId: string): Promise<ChildRow[]> {
-  const { rows } = await db().query<ChildRow>(
-    `SELECT id, label, birth_year AS "birthYear", directions FROM child_profiles WHERE parent_user_id = $1 ORDER BY created_at, id`,
+  const { rows } = await db().query<ChildInput & { id: string; slots: unknown; tz: string }>(
+    `SELECT id, label, birth_year AS "birthYear", directions, needs, needs_other AS "needsOther", availability AS slots, availability_tz AS tz
+       FROM child_profiles WHERE parent_user_id = $1 ORDER BY created_at, id`,
     [userId],
   );
-  return rows;
+  return rows.map(({ slots, tz, ...r }) => ({ ...r, availability: storedAvailability(slots, tz) }));
+}
+
+/** The weekly availability of one of the parent's own children; anyone else's id looks unknown. */
+export async function getChildAvailability(userId: string, id: string): Promise<Result<Availability>> {
+  if (!isUuid(id)) return { ok: false, error: "not_found" };
+  const { rows } = await db().query<{ slots: unknown; tz: string }>(
+    "SELECT availability AS slots, availability_tz AS tz FROM child_profiles WHERE id = $1 AND parent_user_id = $2",
+    [id, userId],
+  );
+  return rows[0] ? { ok: true, value: storedAvailability(rows[0].slots, rows[0].tz) } : { ok: false, error: "not_found" };
+}
+
+/** Replaces the whole schedule (already checked by `checkAvailability`); `null` clears it. */
+export async function setChildAvailability(userId: string, id: string, av: Availability | null): Promise<Result<null>> {
+  if (!isUuid(id)) return { ok: false, error: "not_found" };
+  const r = av
+    ? await db().query(
+        "UPDATE child_profiles SET availability = $3::jsonb, availability_tz = $4, updated_at = now() WHERE id = $1 AND parent_user_id = $2",
+        [id, userId, JSON.stringify(av.slots), av.timezone],
+      )
+    : await db().query("UPDATE child_profiles SET availability = '[]'::jsonb, updated_at = now() WHERE id = $1 AND parent_user_id = $2", [id, userId]);
+  return r.rowCount ? { ok: true, value: null } : { ok: false, error: "not_found" };
+}
+
+/** An individual's own notes (ADR 0011). Never read for anyone but their owner. */
+export type SelfNeeds = { needs: string[]; consentAt: Date | null };
+
+export async function getSelfNeeds(userId: string): Promise<SelfNeeds> {
+  const { rows } = await db().query<{ needs: string[]; needs_consent_at: Date | null }>(
+    "SELECT needs, needs_consent_at FROM individual_profiles WHERE user_id = $1",
+    [userId],
+  );
+  return { needs: rows[0]?.needs ?? [], consentAt: rows[0]?.needs_consent_at ?? null };
+}
+
+/**
+ * Replaces the notes (already checked by `parseSelfNeeds`). Notes are stored with the consent version and time; an
+ * empty list deletes the row, consent included, so nothing is kept that the user did not ask to keep.
+ */
+export async function setSelfNeeds(userId: string, needs: string[], consentVersion: string): Promise<void> {
+  if (needs.length === 0) {
+    await clearSelfNeeds(userId);
+    return;
+  }
+  await db().query(
+    `INSERT INTO individual_profiles (user_id, needs, needs_consent_version, needs_consent_at) VALUES ($1, $2, $3, now())
+     ON CONFLICT (user_id) DO UPDATE SET needs = $2, needs_consent_version = $3, needs_consent_at = now(), updated_at = now()`,
+    [userId, needs, consentVersion],
+  );
+}
+
+/** Deletes the notes and the consent given for them. */
+export async function clearSelfNeeds(userId: string): Promise<void> {
+  await db().query("DELETE FROM individual_profiles WHERE user_id = $1", [userId]);
+}
+
+/** The child needs the session specialist works with, or null when they have no profile yet. */
+export async function getSpecialistNeeds(userId: string): Promise<string[] | null> {
+  const { rows } = await db().query<{ needs: string[] }>("SELECT child_needs AS needs FROM specialist_profiles WHERE user_id = $1", [userId]);
+  return rows[0]?.needs ?? null;
+}
+
+/** Replaces the whole list (already checked by `parseSpecialistNeeds`). False when the user has no specialist profile. */
+export async function setSpecialistNeeds(userId: string, needs: string[]): Promise<boolean> {
+  const r = await db().query("UPDATE specialist_profiles SET child_needs = $2, updated_at = now() WHERE user_id = $1", [userId, needs]);
+  return (r.rowCount ?? 0) === 1;
 }
 
 export async function createChild(userId: string, input: ChildInput): Promise<Result<{ id: string }>> {
@@ -156,8 +236,8 @@ export async function createChild(userId: string, input: ChildInput): Promise<Re
     const n = await c.query<{ n: number }>("SELECT count(*)::int AS n FROM child_profiles WHERE parent_user_id = $1", [userId]);
     if (n.rows[0].n >= MAX_CHILDREN) return { ok: false, error: "limit" };
     const r = await c.query<{ id: string }>(
-      "INSERT INTO child_profiles (parent_user_id, label, birth_year, directions) VALUES ($1, $2, $3, $4) RETURNING id",
-      [userId, input.label, input.birthYear, input.directions],
+      "INSERT INTO child_profiles (parent_user_id, label, birth_year, directions, needs, needs_other) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+      [userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther],
     );
     return { ok: true, value: { id: r.rows[0].id } };
   });
@@ -166,8 +246,8 @@ export async function createChild(userId: string, input: ChildInput): Promise<Re
 export async function updateChild(userId: string, id: string, input: ChildInput): Promise<Result<null>> {
   if (!isUuid(id)) return { ok: false, error: "not_found" };
   const r = await db().query(
-    "UPDATE child_profiles SET label = $3, birth_year = $4, directions = $5, updated_at = now() WHERE id = $1 AND parent_user_id = $2",
-    [id, userId, input.label, input.birthYear, input.directions],
+    "UPDATE child_profiles SET label = $3, birth_year = $4, directions = $5, needs = $6, needs_other = $7, updated_at = now() WHERE id = $1 AND parent_user_id = $2",
+    [id, userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther],
   );
   return r.rowCount ? { ok: true, value: null } : { ok: false, error: "not_found" };
 }
@@ -242,10 +322,11 @@ export type OrgCard = { id: string; name: string; orgType: string; city: string;
 export async function searchOrganizations(f: OrgFilters): Promise<{ rows: OrgCard[]; total: number }> {
   const where = ["o.status = 'approved'", "NOT EXISTS (SELECT 1 FROM users ou WHERE ou.id = o.owner_user_id AND ou.status <> 'active')"];
   const args: unknown[] = [];
-  if (f.q) {
-    args.push(`%${escapeLike(f.q)}%`);
-    where.push(`(o.name ILIKE $${args.length} OR o.description ILIKE $${args.length} OR o.services ILIKE $${args.length})`);
-  }
+  // Every word must be found (name, about, services, programmes, address), also in the other script.
+  const NAME = ["o.name ILIKE ANY(?)"];
+  const REST = ["o.description ILIKE ANY(?)", "o.services ILIKE ANY(?)", "o.programs ILIKE ANY(?)", "o.address ILIKE ANY(?)"];
+  const match = everyWordMatches(f.q, [...NAME, ...REST], args);
+  if (match) where.push(`(${match})`);
   if (f.city) {
     args.push(f.city);
     where.push(`o.city = $${args.length}`);
@@ -254,11 +335,14 @@ export async function searchOrganizations(f: OrgFilters): Promise<{ rows: OrgCar
     args.push(f.orgType);
     where.push(`o.org_type = $${args.length}`);
   }
+  // With a query, organizations whose name matches come first; otherwise (and after that) alphabetical.
+  const score = relevance(f.q, NAME, REST, args);
+  const order = score ? `(${score}) DESC, o.name, o.id` : "o.name, o.id";
   args.push(ORG_PAGE_SIZE, (f.page - 1) * ORG_PAGE_SIZE);
   const { rows } = await db().query<OrgCard & { total: number }>(
     `SELECT o.id, o.name, o.org_type AS "orgType", o.city, o.description, count(*) OVER ()::int AS total
        FROM organizations o WHERE ${where.join(" AND ")}
-      ORDER BY o.name, o.id LIMIT $${args.length - 1} OFFSET $${args.length}`,
+      ORDER BY ${order} LIMIT $${args.length - 1} OFFSET $${args.length}`,
     args,
   );
   return { rows: rows.map(({ total: _t, ...r }) => (void _t, r)), total: rows[0]?.total ?? 0 };

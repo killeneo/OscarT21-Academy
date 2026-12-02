@@ -81,9 +81,15 @@
 
 .settingsGrid {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
   gap: clamp(24px, 3vw, 32px);
-  max-width: 720px;
   margin-top: clamp(28px, 3.4vw, 44px);
+}
+
+/* Long editors (services, children, profile) take the whole row. */
+.settingsWide {
+  grid-column: 1 / -1;
 }
 
 .cardIntro {
@@ -98,4 +104,104 @@
   background: var(--bg);
   border-radius: var(--radius-sm);
   overflow-wrap: anywhere;
+}
+
+/* "Works with children who ..." on a specialist profile. */
+.workWith {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workWith li {
+  padding: 6px 14px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  background: var(--tint-sand);
+  border-radius: var(--radius-pill);
+}
+
+/* Services on a specialist profile: one card per service. */
+.services {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 14px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.service {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 18px 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.service:hover {
+  border-color: var(--tint-emerald-strong);
+  box-shadow: var(--shadow-float);
+}
+
+.serviceFormat {
+  align-self: flex-start;
+  padding: 4px 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--forest);
+  background: var(--tint-emerald);
+  border-radius: var(--radius-pill);
+}
+
+.format_offline {
+  background: var(--tint-sand);
+  color: var(--ink);
+}
+
+.format_any {
+  background: var(--tint-teal);
+}
+
+.serviceTitle {
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.serviceText {
+  color: var(--ink-muted);
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.serviceFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.servicePrice {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--forest);
+}
+
+.serviceDuration {
+  color: var(--ink-muted);
+  font-weight: 600;
+  font-size: 0.92rem;
 }

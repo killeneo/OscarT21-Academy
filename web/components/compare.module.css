@@ -1,0 +1,610 @@
+/* ---------- Card toggle ---------- */
+.toggle,
+.toggleOn {
+  /* Above the card's stretched profile link (.cardLink::after). */
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px 0 10px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--forest);
+  cursor: pointer;
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-pill);
+}
+
+.toggle:hover {
+  background: var(--tint-emerald);
+  border-color: var(--emerald);
+}
+
+.toggleOn {
+  color: var(--white);
+  background: var(--cta);
+  border-color: var(--cta);
+}
+
+.toggleOn:hover {
+  background: var(--forest);
+}
+
+.toggleMark {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 1rem;
+  line-height: 1;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+/* ---------- Drawer ---------- */
+.tray {
+  position: fixed;
+  top: calc(var(--header-h) + 72px);
+  right: 16px;
+  z-index: 60;
+  width: min(312px, 100% - 32px);
+  max-height: calc(100dvh - var(--header-h) - 96px);
+  overflow-y: auto;
+  visibility: hidden;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 24px 60px rgba(15, 42, 92, 0.18), 0 4px 12px rgba(15, 42, 92, 0.08);
+  transform: translateX(calc(100% + 32px));
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.28s;
+}
+
+.trayOpen {
+  visibility: visible;
+  transform: none;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+
+.trayInner {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.trayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trayTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+}
+
+.trayCount {
+  padding: 2px 10px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--forest);
+  white-space: nowrap;
+  background: var(--tint-emerald);
+  border-radius: var(--radius-pill);
+}
+
+.iconBtn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  cursor: pointer;
+  background: var(--white);
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+}
+
+.iconBtn:hover {
+  background: var(--tint-emerald);
+  border-color: var(--emerald);
+}
+
+.slots {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  counter-reset: slot;
+}
+
+.slot,
+.slotEmpty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 14px;
+}
+
+.slot {
+  counter-increment: slot;
+  background: var(--tint-sand);
+}
+
+.slot::before {
+  content: counter(slot);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--white);
+  background: var(--forest);
+  border-radius: 50%;
+}
+
+.slotEmpty {
+  border: 1.5px dashed var(--line-control);
+}
+
+.slotText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.slotName {
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slotCat {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trayHint {
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.trayWarn {
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--warning-ink);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-sm);
+}
+
+.trayActions {
+  display: grid;
+  gap: 4px;
+}
+
+.go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 16px;
+  white-space: nowrap;
+  font-weight: 800;
+  color: var(--white);
+  text-align: center;
+  text-decoration: none;
+  background: var(--cta);
+  border-radius: var(--radius-pill);
+}
+
+a.go:hover {
+  background: var(--forest);
+}
+
+.goDisabled {
+  color: var(--ink-muted);
+  cursor: not-allowed;
+  background: var(--tint-sand);
+}
+
+.clear {
+  justify-self: center;
+  min-height: 40px;
+  padding: 0 6px;
+  font-size: 0.92rem;
+  font: inherit;
+  font-weight: 800;
+  color: var(--forest);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* Collapsed state: a tab on the right edge. */
+.tab {
+  position: fixed;
+  top: calc(var(--header-h) + 72px);
+  right: 0;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  font: inherit;
+  font-weight: 800;
+  color: var(--white);
+  cursor: pointer;
+  background: var(--cta);
+  border: 0;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  box-shadow: var(--shadow-float);
+}
+
+.tab:hover {
+  background: var(--forest);
+}
+
+.tabMark {
+  font-size: 1.1rem;
+}
+
+@media (max-width: 560px) {
+  /* Phones: a bottom sheet instead of a side panel. */
+  .tray {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    max-height: 70dvh;
+    transform: translateY(calc(100% + 24px));
+  }
+
+  .tab {
+    top: auto;
+    bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tray,
+  .trayOpen {
+    transition: none;
+  }
+}
+
+/* ---------- Comparison page ---------- */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-weight: 800;
+  color: var(--forest);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 24px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.check input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--emerald);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notice {
+  padding: 12px 16px;
+  margin-top: 16px;
+  color: var(--warning-ink);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-sm);
+}
+
+.scroller {
+  margin-top: 20px;
+  overflow-x: auto;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-float);
+}
+
+.scroller:focus-visible {
+  outline: 3px solid var(--emerald);
+  outline-offset: 3px;
+}
+
+.table {
+  width: 100%;
+  min-width: calc(200px + var(--cols) * 200px);
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.table th,
+.table td {
+  padding: 12px 16px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Parameter names stay visible while the columns scroll sideways. */
+.paramCol,
+.table tbody th[scope="row"] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 200px;
+  background: var(--white);
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.paramCol {
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+  vertical-align: bottom !important;
+}
+
+.table tbody th[scope="row"] {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.colHead {
+  vertical-align: top !important;
+  background: linear-gradient(180deg, var(--tint-emerald) 0, var(--white) 100%);
+}
+
+.colInner {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  text-align: center;
+}
+
+.colAvatar {
+  width: 72px;
+  height: 72px;
+}
+
+.colName {
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.colCat {
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.colRemove {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+}
+
+.profileBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 18px;
+  margin-top: 4px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--white);
+  text-decoration: none;
+  background: var(--cta);
+  border-radius: var(--radius-pill);
+}
+
+.profileBtn:hover {
+  background: var(--forest);
+}
+
+.addSlot {
+  vertical-align: middle !important;
+  text-align: center !important;
+  background: var(--bg);
+}
+
+.addLink {
+  display: inline-grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  font-weight: 800;
+  color: var(--forest);
+  text-decoration: none;
+  border: 1.5px dashed var(--line-control);
+  border-radius: var(--radius-sm);
+}
+
+.addLink:hover {
+  background: var(--tint-emerald);
+}
+
+.addPlus {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 1.6rem;
+  line-height: 1;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.groupRow th {
+  position: sticky;
+  left: 0;
+  padding-top: 18px;
+  padding-bottom: 8px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--forest);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: var(--tint-sand);
+}
+
+.table tbody tr:not(.groupRow):hover td,
+.table tbody tr:not(.groupRow):hover th[scope="row"] {
+  background: var(--bg);
+}
+
+.cell {
+  display: grid;
+  gap: 6px;
+}
+
+.value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.best .value {
+  color: var(--success);
+  font-weight: 800;
+}
+
+.worst .value {
+  color: var(--danger);
+}
+
+.mark {
+  font-size: 0.8rem;
+}
+
+.bar {
+  height: 6px;
+  overflow: hidden;
+  background: var(--tint-sand);
+  border-radius: 999px;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+  border-radius: inherit;
+}
+
+.best .bar span {
+  background: var(--success);
+}
+
+.worst .bar span {
+  background: var(--danger-line);
+}
+
+.muted {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  margin-top: 24px;
+  text-align: center;
+  background: var(--white);
+  border: 1.5px dashed var(--line-control);
+  border-radius: var(--radius-card);
+}
+
+.empty p {
+  max-width: 50ch;
+  color: var(--ink-muted);
+}
+
+.hint {
+  margin-top: 12px;
+  color: var(--ink-muted);
+}
+
+/* High-contrast mode (site setting): colour is not the only signal, arrows and sr text carry it too. */
+:global(html[data-contrast]) .colHead {
+  background: var(--white);
+}

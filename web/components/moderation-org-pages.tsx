@@ -22,7 +22,7 @@ async function staffOnly(lang: Locale, here: string): Promise<SessionUser> {
 }
 
 /** Switch between the specialist and the organization queues. */
-export function ModerationSections({ lang, current, m }: { lang: Locale; current: "specialists" | "organizations"; m: Messages }) {
+export function ModerationSections({ lang, current, m }: { lang: Locale; current: "specialists" | "organizations" | "requests" | "complaints"; m: Messages }) {
   const t = m.organizations.moderation;
   return (
     <nav aria-label={m.moderation.title}>
@@ -35,6 +35,16 @@ export function ModerationSections({ lang, current, m }: { lang: Locale; current
         <li>
           <a href={`/${lang}/moderation/organizations`} className={v.tab} aria-current={current === "organizations" ? "page" : undefined}>
             {t.tabOrganizations}
+          </a>
+        </li>
+        <li>
+          <a href={`/${lang}/moderation/requests`} className={v.tab} aria-current={current === "requests" ? "page" : undefined}>
+            {m.chat.moderation.tab}
+          </a>
+        </li>
+        <li>
+          <a href={`/${lang}/moderation/complaints`} className={v.tab} aria-current={current === "complaints" ? "page" : undefined}>
+            {m.complaints.staff.tab}
           </a>
         </li>
       </ul>

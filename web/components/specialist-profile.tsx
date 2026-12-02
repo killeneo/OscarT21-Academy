@@ -4,16 +4,19 @@ import { safeNextPath } from "@/lib/auth/http";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, localeNames, type Locale } from "@/lib/i18n";
 import { canReceiveRequests, openRequestId } from "@/lib/requests/service";
-import { getSpecialistProfile, listCategories, type SpecialistProfile } from "@/lib/search/specialists";
+import { getPublicSchedule, getSpecialistProfile, listCategories, type SpecialistProfile } from "@/lib/search/specialists";
 import { after } from "next/server";
 import { isFavorite, listServices, recordView } from "@/lib/cabinet/service";
 import { AppHeader } from "./app-header";
 import { FavoriteButton } from "./cabinet-forms";
+import { ComplaintButton } from "./complaint-dialog";
 import { ArrowIcon, AvatarFace, ShieldIcon } from "./icons";
 import { RequestForm } from "./request-form";
+import { SpecialistSchedule } from "./specialist-schedule";
 import cabinet from "./cabinet.module.css";
 import search from "./search.module.css";
 import styles from "./profile.module.css";
+import { isClient } from "@/lib/auth/roles";
 
 type Query = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -35,7 +38,7 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
   const query = await searchParams;
   // Only a same-site catalog path (with its filters) is accepted as the way back.
   const backRaw = first(query.back);
-  const back = backRaw && /^\/[a-z-]+(\/specialists|\/account)?(\?|$)/.test(backRaw) ? safeNextPath(backRaw, lang) : `/${lang}`;
+  const back = backRaw && /^\/[a-z-]+(\/specialists(\/compare)?|\/account)?(\?|$)/.test(backRaw) ? safeNextPath(backRaw, lang) : `/${lang}`;
   const here = `/${lang}/specialists/${encodeURIComponent(id)}`;
 
   const user = await getSessionUser().catch(() => null);
@@ -48,13 +51,17 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
 
   // What the request area shows: the form for a parent who may send one, otherwise the reason why not.
   const rq = m.requests;
-  const isParent = user.role === "parent";
+  const isParent = isClient(user.role);
   const unverifiedEmail = user.email !== null && !user.emailVerified;
   const receivable = p.isOwn ? false : await canReceiveRequests(p.id);
   const openId = isParent && receivable ? await openRequestId(user.id, p.id) : null;
   const categories = isParent && receivable && !openId && !unverifiedEmail ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
 
-  const [services, favorite] = await Promise.all([listServices(p.id), isParent && !p.isOwn ? isFavorite(user.id, p.id) : Promise.resolve(false)]);
+  const [services, favorite, schedule] = await Promise.all([
+    listServices(p.id),
+    isParent && !p.isOwn ? isFavorite(user.id, p.id) : Promise.resolve(false),
+    getPublicSchedule(p.id),
+  ]);
   // The parent's private viewing history (module 4), written after the page is sent.
   if (isParent && p.isPublished) {
     const viewerId = user.id;
@@ -127,18 +134,43 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
               {services.length === 0 ? (
                 <p className={styles.cardIntro}>{sv.empty}</p>
               ) : (
-                <ul style={{ listStyle: "none", padding: 0, margin: "16px 0 0", display: "grid", gap: 14 }}>
+                <ul className={styles.services}>
                   {services.map((x) => (
-                    <li key={x.id} style={{ paddingBottom: 14, borderBottom: "1px solid var(--line)" }}>
-                      <h3 style={{ fontSize: "1.05rem", fontWeight: 800 }}>{x.title}</h3>
-                      <p className={cabinet.muted} style={{ marginTop: 4 }}>
-                        {sv.formats[x.format]} · {sv.priceValue.replace("{price}", nf.format(x.price))}
-                        {x.durationMinutes ? ` · ${sv.durationValue.replace("{n}", String(x.durationMinutes))}` : ""}
+                    <li key={x.id} className={styles.service}>
+                      <p className={`${styles.serviceFormat} ${styles[`format_${x.format}`] ?? ""}`}>{sv.formats[x.format]}</p>
+                      <h3 className={styles.serviceTitle}>{x.title}</h3>
+                      {x.description ? <p className={styles.serviceText}>{x.description}</p> : null}
+                      <p className={styles.serviceFoot}>
+                        <span className={styles.servicePrice}>{sv.priceValue.replace("{price}", nf.format(x.price))}</span>
+                        {x.durationMinutes ? <span className={styles.serviceDuration}>{sv.durationValue.replace("{n}", String(x.durationMinutes))}</span> : null}
                       </p>
-                      {x.description ? <p className={styles.bio} style={{ marginTop: 6 }}>{x.description}</p> : null}
                     </li>
                   ))}
                 </ul>
+              )}
+            </section>
+
+            {p.childNeeds.length > 0 ? (
+              <section className={cabinet.card} aria-labelledby="workwith-title">
+                <h2 id="workwith-title" className={cabinet.cardTitle}>
+                  {pm.workWithPublic}
+                </h2>
+                <ul className={styles.workWith}>
+                  {p.childNeeds.map((n) => (
+                    <li key={n}>{m.parent.children.needsOptions[n as keyof typeof m.parent.children.needsOptions] ?? n}</li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            <section className={cabinet.card} aria-labelledby="schedule-title">
+              <h2 id="schedule-title" className={cabinet.cardTitle}>
+                {pm.scheduleTitle}
+              </h2>
+              {schedule ? (
+                <SpecialistSchedule m={pm} days={m.parent.availability.daysShort} timezoneName={m.parent.availability.timezones[schedule.timezone as keyof typeof m.parent.availability.timezones] ?? schedule.timezone} schedule={schedule} />
+              ) : (
+                <p className={styles.cardIntro}>{pm.scheduleNone}</p>
               )}
             </section>
 
@@ -210,6 +242,11 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
               <a href={`/${lang}/settings`} className={cabinet.linkAll}>
                 {pm.editOwn} <ArrowIcon className={cabinet.arrow} />
               </a>
+            ) : null}
+            {isParent && !p.isOwn && p.isPublished ? (
+              <div style={{ marginTop: 16 }}>
+                <ComplaintButton t={m.complaints} label={m.complaints.reportProfile} target="specialist_profile" targetId={p.id} />
+              </div>
             ) : null}
           </aside>
         </div>

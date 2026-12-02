@@ -25,6 +25,8 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Search
     const here = `/${lang}/specialists${buildQuery(parseSearchParams(query))}`;
     redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
   }
+  // Specialists have no use for the specialist catalog: they go to their own cabinet.
+  if (user.role === "specialist") redirect(`/${lang}/account`);
   return <CatalogView lang={lang} user={user} query={query} base={`/${lang}/specialists`} />;
 }
 

@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { Availability } from "@/lib/cabinet/availability";
 import type { Messages } from "@/lib/i18n";
+import { AvailabilitySummary } from "./availability-editor";
 import styles from "./requests.module.css";
 import v from "./verification.module.css";
 
@@ -251,11 +253,20 @@ export function ClearHistoryButton({ m }: { m: PM }) {
 
 // ---------- Parent: children ----------
 
-export type ChildValue = { id: string; label: string; birthYear: number; directions: string[] };
+export type ChildValue = { id: string; label: string; birthYear: number; directions: string[]; needs: string[]; needsOther: string; availability: Availability };
 type Cat = { slug: string; name: string };
 
 function ChildFields({ m, initial, categories, years }: { m: PM["children"]; initial?: ChildValue; categories: Cat[]; years: number[] }) {
   const uid = useId();
+  // "Other" reveals a text field. A form reset (after adding a child) closes it again.
+  const [otherOn, setOtherOn] = useState(initial?.needs.includes("other") ?? false);
+  const needsRef = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    const form = needsRef.current?.closest("form");
+    const off = () => setOtherOn(false);
+    form?.addEventListener("reset", off);
+    return () => form?.removeEventListener("reset", off);
+  }, []);
   return (
     <>
       <div className={v.field}>
@@ -289,16 +300,56 @@ function ChildFields({ m, initial, categories, years }: { m: PM["children"]; ini
           ))}
         </div>
       </fieldset>
+      <fieldset ref={needsRef} style={{ border: 0, padding: 0, margin: 0 }} aria-describedby={`${uid}-nh`}>
+        <legend style={{ fontWeight: 700, marginBottom: 4 }}>{m.needs}</legend>
+        <p id={`${uid}-nh`} className={v.hint} style={{ marginBottom: 8 }}>
+          {m.needsHint}
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 8 }}>
+          {Object.entries(m.needsOptions).map(([slug, name]) => (
+            <label key={slug} className={v.check} style={{ alignItems: "center" }}>
+              <input
+                type="checkbox"
+                name="needs"
+                value={slug}
+                defaultChecked={initial?.needs.includes(slug)}
+                onChange={slug === "other" ? (e) => setOtherOn(e.target.checked) : undefined}
+                aria-controls={slug === "other" && otherOn ? `${uid}-no` : undefined}
+                style={{ width: 20, height: 20 }}
+              />
+              <span>{name}</span>
+            </label>
+          ))}
+        </div>
+        {otherOn ? (
+          <div id={`${uid}-no`} className={v.field} style={{ marginTop: 12 }}>
+            <label htmlFor={`${uid}-nt`}>{m.needsOtherLabel}</label>
+            <input
+              id={`${uid}-nt`}
+              name="needsOther"
+              className={v.input}
+              defaultValue={initial?.needsOther}
+              maxLength={200}
+              required
+              aria-describedby={`${uid}-nth`}
+              autoComplete="off"
+            />
+            <p id={`${uid}-nth`} className={v.hint}>
+              {m.needsOtherHint}
+            </p>
+          </div>
+        ) : null}
+      </fieldset>
     </>
   );
 }
 
 function childBody(form: HTMLFormElement) {
   const f = new FormData(form);
-  return { label: String(f.get("label") ?? ""), birthYear: Number(f.get("birthYear") ?? 0), directions: f.getAll("directions").map(String) };
+  return { label: String(f.get("label") ?? ""), birthYear: Number(f.get("birthYear") ?? 0), directions: f.getAll("directions").map(String), needs: f.getAll("needs").map(String), needsOther: String(f.get("needsOther") ?? "") };
 }
 
-function ChildItem({ m, child, categories, years, currentYear, errors }: { m: PM["children"]; child: ChildValue; categories: Cat[]; years: number[]; currentYear: number; errors: Errors }) {
+function ChildItem({ m, am, child, categories, years, currentYear, errors, scheduleHref }: { m: PM["children"]; am: PM["availability"]; child: ChildValue; categories: Cat[]; years: number[]; currentYear: number; errors: Errors; scheduleHref: string }) {
   const [editing, setEditing] = useState(false);
   const a = useAction();
   const title = child.label || m.untitled;
@@ -334,6 +385,18 @@ function ChildItem({ m, child, categories, years, currentYear, errors }: { m: PM
         <p className={styles.status}>{fill(m.age, { n: Math.max(0, currentYear - child.birthYear) })}</p>
       </div>
       {names ? <p className={v.hint} style={{ marginTop: 6 }}>{names}</p> : null}
+      {child.needs.length > 0 ? (
+        <p className={v.hint} style={{ marginTop: 6 }}>
+          <strong>{m.needsShort}:</strong> {child.needs.map((n) => (n === "other" ? `${m.needsOptions.other}: ${child.needsOther}` : (m.needsOptions[n as keyof typeof m.needsOptions] ?? n))).join("; ")}
+        </p>
+      ) : null}
+      <AvailabilitySummary m={am} value={child.availability} />
+      <p className={v.hint} style={{ marginTop: 4 }}>
+        {/* Lesson time is edited on the schedule page. */}
+        <a href={`${scheduleHref}#child-${child.id}`} aria-label={`${am.inSchedule}: ${title}`}>
+          {am.inSchedule}
+        </a>
+      </p>
       <Feedback error={a.error} done={a.done} errors={errors} />
       <div className={styles.buttons} style={{ marginTop: 12 }}>
         <button type="button" className={styles.secondary} onClick={() => setEditing(true)} aria-label={`${m.edit}: ${title}`}>
@@ -355,7 +418,7 @@ function ChildItem({ m, child, categories, years, currentYear, errors }: { m: PM
   );
 }
 
-export function ChildrenEditor({ m, items, categories, currentYear, max }: { m: PM; items: ChildValue[]; categories: Cat[]; currentYear: number; max: number }) {
+export function ChildrenEditor({ m, items, categories, currentYear, max, scheduleHref }: { m: PM; items: ChildValue[]; categories: Cat[]; currentYear: number; max: number; scheduleHref: string }) {
   const a = useAction();
   const c = m.children;
   const years = Array.from({ length: 19 }, (_, i) => currentYear - i);
@@ -364,7 +427,7 @@ export function ChildrenEditor({ m, items, categories, currentYear, max }: { m: 
       {items.length === 0 ? <p className={v.intro}>{c.empty}</p> : null}
       <ul className={styles.list} style={{ marginTop: 0 }}>
         {items.map((child) => (
-          <ChildItem key={child.id} m={c} child={child} categories={categories} years={years} currentYear={currentYear} errors={m.errors} />
+          <ChildItem key={child.id} m={c} am={m.availability} child={child} categories={categories} years={years} currentYear={currentYear} errors={m.errors} scheduleHref={scheduleHref} />
         ))}
       </ul>
       {items.length < max ? (
@@ -389,6 +452,129 @@ export function ChildrenEditor({ m, items, categories, currentYear, max }: { m: 
         <p className={v.hint}>{fill(c.limit, { max })}</p>
       )}
     </div>
+  );
+}
+
+// ---------- Specialist: which child needs they work with ----------
+
+/** Checkboxes of the fixed list ("other" is not offered: free text cannot be matched in the catalog) and a save button. */
+export function SpecialistNeedsEditor({ m, initial, errors }: { m: PM["children"]; initial: string[]; errors: Errors }) {
+  const a = useAction();
+  const uid = useId();
+  return (
+    <form
+      className={v.upload}
+      onSubmit={(e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        const needs = new FormData(e.currentTarget).getAll("needs").map(String);
+        void a.run("POST", "/api/profile/child-needs", { needs }, m.saved);
+      }}
+    >
+      <Feedback error={a.error} done={a.done} errors={errors} />
+      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="sr-only">{m.needs}</legend>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 8 }}>
+          {Object.entries(m.needsOptions)
+            .filter(([slug]) => slug !== "other")
+            .map(([slug, name]) => (
+              <label key={slug} htmlFor={`${uid}-${slug}`} className={v.check} style={{ alignItems: "center" }}>
+                <input id={`${uid}-${slug}`} type="checkbox" name="needs" value={slug} defaultChecked={initial.includes(slug)} style={{ width: 20, height: 20 }} />
+                <span>{name}</span>
+              </label>
+            ))}
+        </div>
+      </fieldset>
+      <div className={styles.buttons}>
+        <button type="submit" className={styles.primary} disabled={a.pending}>
+          {m.save}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---------- Individual: optional notes about themself (ADR 0011) ----------
+
+type IM = Messages["individual"];
+
+/**
+ * Checkboxes of the fixed list, a separate consent that is required only when something is ticked, and a button that
+ * deletes the notes together with the consent. The server checks the same rules.
+ */
+export function SelfNeedsEditor({ m, initial, consentAt, errors }: { m: IM; initial: string[]; consentAt: string | null; errors: Errors }) {
+  const a = useAction();
+  const uid = useId();
+  const [ticked, setTicked] = useState<string[]>(initial);
+  const [consent, setConsent] = useState(initial.length > 0);
+  const needConsent = ticked.length > 0 && !consent;
+  return (
+    <form
+      className={v.upload}
+      noValidate
+      onSubmit={(e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (needConsent) {
+          a.setError("consent_required");
+          return;
+        }
+        void a.run("POST", "/api/profile/self-needs", { needs: ticked, consent: ticked.length > 0 }, ticked.length > 0 ? m.saved : m.cleared);
+      }}
+    >
+      <Feedback error={a.error} done={a.done} errors={{ ...errors, consent_required: m.consentRequired }} />
+      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="sr-only">{m.needsTitle}</legend>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 8 }}>
+          {Object.entries(m.needsOptions).map(([slug, name]) => (
+            <label key={slug} htmlFor={`${uid}-${slug}`} className={v.check} style={{ alignItems: "center" }}>
+              <input
+                id={`${uid}-${slug}`}
+                type="checkbox"
+                value={slug}
+                checked={ticked.includes(slug)}
+                onChange={(e) => setTicked((t) => (e.target.checked ? [...t, slug] : t.filter((x) => x !== slug)))}
+                style={{ width: 20, height: 20 }}
+              />
+              <span>{name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <label htmlFor={`${uid}-consent`} className={v.check} style={{ marginTop: 12 }}>
+        <input
+          id={`${uid}-consent`}
+          type="checkbox"
+          checked={consent}
+          onChange={(e) => setConsent(e.target.checked)}
+          aria-describedby={`${uid}-consent-h`}
+          aria-invalid={needConsent && a.error === "consent_required" ? true : undefined}
+          style={{ width: 20, height: 20 }}
+        />
+        <span>{m.consent}</span>
+      </label>
+      <p id={`${uid}-consent-h`} className={v.hint}>
+        {consentAt ? fill(m.consentGiven, { date: consentAt }) : m.consentHint}
+      </p>
+      <div className={styles.buttons}>
+        <button type="submit" className={styles.primary} disabled={a.pending}>
+          {m.save}
+        </button>
+        {initial.length > 0 ? (
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={a.pending}
+            onClick={() =>
+              void a.run("DELETE", "/api/profile/self-needs", undefined, m.cleared, () => {
+                setTicked([]);
+                setConsent(false);
+              })
+            }
+          >
+            {m.clear}
+          </button>
+        ) : null}
+      </div>
+    </form>
   );
 }
 

@@ -7,8 +7,27 @@ test("defaults: popular sort, verified only, first page", () => {
   const f = parseSearchParams({});
   assert.deepEqual(f, {
     q: "", category: null, city: null, format: null, age: null, priceMin: null, priceMax: null,
-    minRating: null, verifiedOnly: true, sort: "popular", page: 1,
+    minRating: null, verifiedOnly: true, children: [], needsChildren: [], sort: "popular", page: 1,
   });
+});
+
+test("needs filter: own child ids only by shape, distinct, round-trips", () => {
+  const id = "0B1C2D3E-4F50-4a6b-8c7d-9e0f1a2b3c4d";
+  const f = parseSearchParams({ needs: [id, id.toLowerCase(), "x", "' OR 1=1 --"], child: id });
+  assert.deepEqual(f.needsChildren, [id.toLowerCase()]);
+  assert.equal(buildQuery(f), `?child=${id.toLowerCase()}&needs=${id.toLowerCase()}`);
+  assert.deepEqual(parseSearchParams({ needs: "nope" }).needsChildren, []);
+});
+
+test("child filter keeps only distinct UUIDs and round-trips", () => {
+  const id = "0B1C2D3E-4F50-4a6b-8c7d-9e0f1a2b3c4d";
+  const id2 = "11111111-2222-4333-8444-555555555555";
+  const f = parseSearchParams({ child: [id, id2, id.toLowerCase(), "1", "' OR 1=1 --"] });
+  assert.deepEqual(f.children, [id.toLowerCase(), id2]);
+  const q = buildQuery(f);
+  assert.equal(q, `?child=${id.toLowerCase()}&child=${id2}`);
+  assert.deepEqual(parseSearchParams({ child: [id2] }).children, [id2]);
+  for (const bad of ["1", `${id}x`, ""]) assert.deepEqual(parseSearchParams({ child: bad }).children, []);
 });
 
 test("valid values are parsed; hidden+checkbox uses the last value", () => {

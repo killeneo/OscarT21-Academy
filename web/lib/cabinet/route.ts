@@ -16,6 +16,18 @@ export async function cabinetRequest(req: Request, roles: string[], scope: strin
   return { ok: true, user };
 }
 
+/**
+ * The same checks for a read (GET): browsers send no Origin on same-origin GETs, so there is no origin check; reads
+ * change nothing, the session cookie is SameSite=Lax and the answer is `no-store` JSON of the user's own data.
+ */
+export async function cabinetRead(roles: string[], scope: string, limit = 300): Promise<Guard> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, response: fail("unauthorized", 401) };
+  if (!roles.includes(user.role)) return { ok: false, response: fail("forbidden", 403) };
+  if (!(await allow(`${scope}:read:user:${user.id}`, limit, 3600))) return { ok: false, response: fail("rate_limited", 429) };
+  return { ok: true, user };
+}
+
 export function cabinetFailure(error: CabinetError): Response {
   if (error === "limit") return fail("limit_reached", 409);
   if (error === "forbidden") return fail("forbidden", 403);

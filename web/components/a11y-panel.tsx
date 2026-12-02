@@ -3,11 +3,12 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "@/lib/i18n";
+import { A11Y_DEFAULTS, readA11y, type A11yPrefs } from "@/lib/profile/a11y";
 import { HandsFreeControls, HandsFreeRuntime } from "./hands-free";
 import styles from "./a11y-panel.module.css";
 
-type Settings = { text: "normal" | "large" | "xlarge"; contrast: "normal" | "high" | "dark"; motion: boolean; links: boolean };
-const DEFAULTS: Settings = { text: "normal", contrast: "normal", motion: false, links: false };
+type Settings = A11yPrefs;
+const DEFAULTS: Settings = A11Y_DEFAULTS;
 const KEY = "a11y";
 const HINT_KEY = "a11yHintSeen";
 const HINT_MS = 5000;
@@ -32,16 +33,25 @@ function apply(s: Settings) {
 
 function load(): Settings {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
-    return {
-      text: raw.text === "large" || raw.text === "xlarge" ? raw.text : "normal",
-      contrast: raw.contrast === "high" || raw.contrast === "dark" ? raw.contrast : "normal",
-      motion: raw.motion === true,
-      links: raw.links === true,
-    };
+    return readA11y(JSON.parse(localStorage.getItem(KEY) ?? "{}"));
   } catch {
     return DEFAULTS;
   }
+}
+
+function store(s: Settings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // Storage may be blocked: the settings still apply for this visit.
+  }
+}
+
+const same = (a: Settings, b: Settings) => a.text === b.text && a.contrast === b.contrast && a.motion === b.motion && a.links === b.links;
+
+/** Saves to the account (only called once the page knows the visitor is signed in). */
+function saveRemote(s: Settings) {
+  void fetch("/api/profile/a11y", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) }).catch(() => {});
 }
 
 /**
@@ -55,6 +65,7 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
   const [s, setS] = useState<Settings>(DEFAULTS);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const signedIn = useRef(false);
   const uid = useId();
   const pathname = usePathname();
 
@@ -143,6 +154,30 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
     // Read the saved settings once after hydration (the pre-paint script has already applied them to <html>).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setS(load());
+    // A signed-in user's account settings win over this browser's (they follow the user between devices); an account
+    // without saved settings takes this browser's, if they differ from the defaults.
+    let cancelled = false;
+    fetch("/api/profile/a11y", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ prefs?: unknown; signedIn?: boolean }>) : null))
+      .then((data: { prefs?: unknown; signedIn?: boolean } | null) => {
+        if (cancelled || !data?.signedIn) return;
+        signedIn.current = true;
+        const local = load();
+        if (data.prefs) {
+          const remote = readA11y(data.prefs);
+          if (!same(remote, local)) {
+            setS(remote);
+            apply(remote);
+            store(remote);
+          }
+        } else if (!same(local, DEFAULTS)) {
+          saveRemote(local);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // First visit only: a short callout that points at the settings button.
@@ -193,11 +228,8 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
   function update(next: Settings) {
     setS(next);
     apply(next);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      // Storage may be blocked: the settings still apply for this visit.
-    }
+    store(next);
+    if (signedIn.current) saveRemote(next);
   }
 
   const sizes = [

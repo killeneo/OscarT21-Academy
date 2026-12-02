@@ -2,6 +2,31 @@ import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
 
+/**
+ * Development only: localhost and 127.0.0.1 are different sites to a browser (separate cookies), so signing in on one
+ * and opening an e-mailed link that points to the other looks like being signed out. Every loopback address other
+ * than the one in NEXT_PUBLIC_SITE_URL is redirected to it, so the session and the mailed links share one host.
+ */
+function loopbackRedirects() {
+  if (!dev) return [];
+  let site: URL;
+  try {
+    site = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "");
+  } catch {
+    return [];
+  }
+  if (site.hostname !== "localhost" && site.hostname !== "127.0.0.1") return [];
+  return [
+    {
+      source: "/:path*",
+      has: [{ type: "host" as const, value: "(?:localhost|127\\.0\\.0\\.1)" }],
+      missing: [{ type: "host" as const, value: site.hostname.replace(/\./g, "\\.") }],
+      destination: `${site.origin}/:path*`,
+      permanent: false,
+    },
+  ];
+}
+
 function siteHost(): string[] {
   try {
     const host = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "").hostname;
@@ -52,13 +77,16 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // Docker image (web/Dockerfile) sets NEXT_OUTPUT=standalone: a self-contained server.js with only the traced
+  // node_modules. Left off otherwise, so `next start` and Vercel keep working as before.
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // Dev only: lets the site be opened from a phone or another PC on the home network; without this the
   // dev server blocks its own scripts for such hosts and the page never becomes interactive.
   // The host of NEXT_PUBLIC_SITE_URL is allowed too, so an HTTPS tunnel (needed for Telegram's login widget) works.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.local", ...siteHost()],
   // Every language has its own page; the bare root goes to the default locale.
   async redirects() {
-    return [{ source: "/", destination: "/ru", permanent: false }];
+    return [{ source: "/", destination: "/ru", permanent: false }, ...loopbackRedirects()];
   },
   async headers() {
     return [
@@ -76,6 +104,11 @@ const nextConfig: NextConfig = {
       // run (no scripts, no forms, own origin).
       {
         source: "/api/verification/documents/:id",
+        headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
+      },
+      // Chat attachments: the same rule.
+      {
+        source: "/api/requests/:id/attachments/:attachmentId",
         headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
       },
     ];

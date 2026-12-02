@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { isClient, isSelfServiceRole } from "@/lib/auth/roles";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, type Locale } from "@/lib/i18n";
 import { AuthShell } from "./auth-shell";
@@ -11,12 +12,13 @@ async function Body({ lang }: { lang: Locale }) {
   const user = await getSessionUser().catch(() => null);
   // Server-side gate: only a signed-in user sees (and can save) a profile, and only for their own role.
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(`/${lang}/onboarding`)}`);
-  if (user.role !== "parent" && user.role !== "specialist" && user.role !== "organization") redirect(`/${lang}/account`);
+  if (!isSelfServiceRole(user.role)) redirect(`/${lang}/account`);
 
   const { initial, lock, categories } = await loadRoleProfile(user, lang);
 
   const titles = {
     parent: [m.onboarding.parentTitle, m.onboarding.parentText],
+    individual: [m.onboarding.individualTitle, m.onboarding.individualText],
     organization: [m.onboarding.orgTitle, m.onboarding.orgText],
     specialist: [m.onboarding.specTitle, m.onboarding.specText],
   } as const;
@@ -34,7 +36,7 @@ async function Body({ lang }: { lang: Locale }) {
         initial={initial}
         lock={lock}
         mode="onboarding"
-        needsVerification={user.role !== "parent" && user.email !== null && !user.emailVerified}
+        needsVerification={!isClient(user.role) && user.email !== null && !user.emailVerified}
       />
     </AuthShell>
   );

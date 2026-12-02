@@ -7,7 +7,7 @@ import type { Role } from "./auth-form";
 import { ErrorBox, postJson, useStripTokenFromUrl } from "./recovery-forms";
 import styles from "./auth.module.css";
 
-const ROLES: Role[] = ["parent", "specialist", "organization"];
+const ROLES: Role[] = ["parent", "individual", "specialist", "organization"];
 
 type Props = {
   lang: string;

@@ -14,8 +14,11 @@ import {
 import { CatalogView } from "@/components/catalog-view";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { SpecialistHome } from "@/components/specialist-home";
+import { ParentLessons } from "@/components/parent-lessons";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, hasLocale, type Locale } from "@/lib/i18n";
+import { isClient } from "@/lib/auth/roles";
 
 function Landing({ lang }: { lang: Locale }) {
   const m = getMessages(lang);
@@ -48,7 +51,11 @@ function Landing({ lang }: { lang: Locale }) {
 async function Home({ lang, searchParams }: { lang: Locale; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getSessionUser().catch(() => null);
   if (!user) return <Landing lang={lang} />;
-  return <CatalogView lang={lang} user={user} query={await searchParams} base={`/${lang}`} />;
+  // Specialists have no use for the specialist catalog: their start page is the week of their lessons.
+  if (user.role === "specialist") return <SpecialistHome lang={lang} user={user} />;
+  // Parents see their child's lessons above the catalog (nothing while there are none).
+  const before = isClient(user.role) ? <ParentLessons lang={lang} m={getMessages(lang)} user={user} /> : null;
+  return <CatalogView lang={lang} user={user} query={await searchParams} base={`/${lang}`} before={before} />;
 }
 
 export default async function Page({ params, searchParams }: PageProps<"/[lang]">) {

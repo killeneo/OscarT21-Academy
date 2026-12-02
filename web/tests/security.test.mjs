@@ -2,7 +2,7 @@
 //   Start the DB and the app (npm run dev, or next start), then:  npm test
 //   BASE_URL=http://localhost:3000 (default). The whole file is skipped when the server is unreachable.
 // Covers: headers, CSRF/Origin, input limits, mass assignment, account enumeration, sessions, brute-force limits,
-// password-reset tokens, authorization (IDOR / privilege escalation), injection payloads, open redirects.
+// password-reset tokens, authorization (IDOR / privilege escalation), injection payloads, open redirects, request chat.
 import assert from "node:assert/strict";
 import { hash, randomBytes } from "node:crypto";
 import { after, beforeEach, describe, test } from "node:test";
@@ -821,6 +821,27 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     }
     const page = (id, cookie, query = "") => fetch(`${BASE}/ru/specialists/${id}${query}`, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
 
+    test("the comparison page shows only published profiles, to signed-in users only", async () => {
+      const shown = await specialistWith("confirmed", true);
+      const hidden = await specialistWith("submitted", false);
+      const compare = (cookie, ids) => fetch(`${BASE}/ru/specialists/compare?ids=${encodeURIComponent(ids)}`, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
+      const ids = `${shown.profileId},${hidden.profileId}`;
+
+      const anon = await compare(null, ids);
+      const anonBody = anon.status === 200 ? await anon.text() : "";
+      assert.ok(!anonBody.includes(shown.name) && !anonBody.includes(hidden.name), "no names without a session");
+
+      const parent = await register();
+      const html = await (await compare(parent.session, ids)).text();
+      assert.ok(html.includes(shown.name), "a published profile is compared");
+      assert.ok(!html.includes(hidden.name), "an unpublished one is dropped");
+      assert.ok(!html.includes(hidden.email) && !html.includes(shown.email), "no e-mails");
+
+      for (const v of ["' OR 1=1--", "a".repeat(2000), `${shown.profileId},`.repeat(20)]) {
+        assert.ok((await compare(parent.session, v)).status < 500, v.slice(0, 10));
+      }
+    });
+
     test("a published profile is shown to signed-in users, without the owner's e-mail; bio is escaped", async () => {
       const spec = await specialistWith("confirmed", true, { bio: "<script>alert(1)</script>\nMethods" });
       const parent = await register();
@@ -1307,6 +1328,390 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     });
   });
 
+  describe("request chat", () => {
+    after(async () => {
+      // Chat files of test requests (rows go with the test profiles in the outer after()).
+      const { rows } = await db.query(
+        `SELECT a.id FROM request_message_attachments a JOIN service_requests r ON r.id = a.request_id
+           JOIN users u ON u.id = r.parent_user_id WHERE u.email LIKE $1`,
+        [`%@${DOMAIN}`],
+      );
+      const { rm } = await import("node:fs/promises");
+      const { join } = await import("node:path");
+      const { fileURLToPath } = await import("node:url");
+      const root = process.env.DOCUMENT_STORAGE_DIR?.trim() || fileURLToPath(new URL("../.data/documents/", import.meta.url));
+      for (const r of rows) await rm(join(root, "chat", r.id), { force: true });
+    });
+
+    async function publishedSpecialist() {
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: `Spec ${randomBytes(3).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      return { ...spec, profileId: rows[0].id };
+    }
+    async function staff(role = "moderator") {
+      const r = await register();
+      await db.query("UPDATE users SET role = $2 WHERE email = $1", [r.email, role]);
+      return r;
+    }
+    /** A request from a new parent to a new specialist; accepted unless told otherwise. */
+    async function conversation({ accept = true } = {}) {
+      const spec = await publishedSpecialist();
+      const parent = await register();
+      const body = { specialistId: spec.profileId, contactName: "Anna", contactPhone: "+998901234567", helpDirection: await categorySlug(), preferredFormat: "online", contactTime: "", comment: "" };
+      const created = await post("/api/requests", body, { cookie: parent.session });
+      assert.equal(created.status, 201, created.text);
+      const id = created.json.id;
+      if (accept) assert.equal((await post(`/api/requests/${id}/status`, { action: "accept" }, { cookie: spec.session })).status, 200);
+      return { spec, parent, id };
+    }
+    /** Any method, JSON or raw body, same origin by default. */
+    async function call(method, path, { cookie, body, raw, origin = BASE, headers = {} } = {}) {
+      const res = await fetch(BASE + path, {
+        method,
+        redirect: "manual",
+        headers: {
+          ...(origin ? { Origin: origin } : {}),
+          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(cookie ? { Cookie: cookie } : {}),
+          ...headers,
+        },
+        body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const text = await res.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // not JSON (a download)
+      }
+      return { status: res.status, json, text, headers: res.headers };
+    }
+    const send = (id, cookie, body) => call("POST", `/api/requests/${id}/messages`, { cookie, body });
+    const poll = (id, cookie, after = 0) => call("GET", `/api/requests/${id}/messages?after=${after}`, { cookie });
+    const uploadFile = (id, cookie, bytes, { name = "photo.png", origin = BASE } = {}) =>
+      call("POST", `/api/requests/${id}/attachments`, { cookie, raw: bytes, origin, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(name) } });
+    const png = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(64)]);
+    const chatNotices = async (email) =>
+      (await db.query("SELECT kind, status, entity_id, read_at IS NOT NULL AS read FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = $1) AND kind = 'request_message' ORDER BY created_at, id", [email])).rows;
+
+    test("the chat opens when the specialist accepts the request; both sides write, answer and read", async () => {
+      const { spec, parent, id } = await conversation({ accept: false });
+      assert.equal((await send(id, parent.session, { body: "Hello" })).status, 404, "no chat before acceptance");
+      assert.equal((await poll(id, parent.session)).status, 404);
+      assert.equal((await post(`/api/requests/${id}/status`, { action: "accept" }, { cookie: spec.session })).status, 200);
+
+      const first = await send(id, parent.session, { body: "  Hello,\r\n\r\n\r\nspecialist  " });
+      assert.equal(first.status, 201, first.text);
+      assert.equal(first.json.message.body, "Hello,\n\nspecialist", "line breaks kept, extra blank lines and edges trimmed");
+      assert.equal(first.json.message.side, "parent");
+
+      const answer = await send(id, spec.session, { body: "Hi!", replyToId: first.json.message.id });
+      assert.equal(answer.status, 201, answer.text);
+      assert.equal(answer.json.message.replyTo.id, first.json.message.id);
+      assert.equal(answer.json.message.replyTo.side, "parent");
+
+      const seen = await poll(id, parent.session);
+      assert.equal(seen.status, 200, seen.text);
+      assert.deepEqual(seen.json.messages.map((m) => m.body), ["Hello,\n\nspecialist", "Hi!"]);
+      assert.equal(seen.json.state.canWrite, true);
+      assert.equal((await poll(id, parent.session, seen.json.state.lastSeq)).json.messages.length, 0, "nothing new after the cursor");
+      assert.ok(!seen.text.includes("+998901234567"), "the parent's phone is not part of the chat");
+      assert.equal((await call("POST", `/api/requests/${id}/messages/read`, { cookie: parent.session, body: { lastMessageId: answer.json.message.id } })).status, 200);
+    });
+
+    test("strangers, other specialists, staff and signed-out users can neither read nor write a chat (IDOR)", async () => {
+      const { parent, id } = await conversation();
+      const sent = await send(id, parent.session, { body: "Private 5521" });
+      assert.equal(sent.status, 201);
+      const msgId = sent.json.message.id;
+      const up = await uploadFile(id, parent.session, png());
+      assert.equal(up.status, 201, up.text);
+      const withFile = await send(id, parent.session, { attachmentIds: [up.json.attachment.id] });
+      assert.equal(withFile.status, 201, withFile.text);
+      const fileId = up.json.attachment.id;
+
+      const others = [await register(), await publishedSpecialist(), await staff("moderator"), await staff("admin")];
+      for (const o of others) {
+        const c = o.session;
+        assert.equal((await poll(id, c)).status, 404, "poll");
+        assert.equal((await call("GET", `/api/requests/${id}/messages?before=${msgId}`, { cookie: c })).status, 404, "older");
+        assert.equal((await send(id, c, { body: "intrusion" })).status, 404, "send");
+        assert.equal((await call("PATCH", `/api/requests/${id}/messages/${msgId}`, { cookie: c, body: { body: "changed" } })).status, 404, "edit");
+        assert.equal((await call("DELETE", `/api/requests/${id}/messages/${msgId}`, { cookie: c })).status, 404, "delete");
+        assert.equal((await call("POST", `/api/requests/${id}/messages/read`, { cookie: c, body: { lastMessageId: msgId } })).status, 404, "read");
+        assert.equal((await uploadFile(id, c, png())).status, 404, "upload");
+        const page = await fetch(`${BASE}/ru/requests/${id}`, { headers: { Cookie: c }, redirect: "manual" });
+        const html = await page.text();
+        assert.ok(page.status === 404 || html.includes("This page could not be found"), "request page");
+        assert.ok(!html.includes("Private 5521"));
+      }
+      // A stranger also cannot fetch the file; staff can, but only with an audit entry (checked below).
+      assert.equal((await call("GET", `/api/requests/${id}/attachments/${fileId}`, { cookie: others[0].session })).status, 404);
+      assert.equal((await call("GET", `/api/requests/${id}/attachments/${fileId}`, { cookie: others[1].session })).status, 404);
+      // Signed out, cross-site, malformed or unknown ids.
+      assert.equal((await poll(id, null)).status, 401);
+      assert.equal((await call("GET", `/api/requests/${id}/attachments/${fileId}`, {})).status, 401);
+      assert.equal((await call("POST", `/api/requests/${id}/messages`, { cookie: parent.session, body: { body: "x" }, origin: "https://evil.example" })).status, 403);
+      assert.equal((await call("POST", `/api/requests/${id}/messages`, { cookie: parent.session, body: { body: "x" }, origin: null })).status, 403);
+      assert.equal((await uploadFile(id, parent.session, png(), { origin: "https://evil.example" })).status, 403);
+      assert.equal((await poll("00000000-0000-4000-8000-000000000000", parent.session)).status, 404);
+      assert.equal((await poll("not-a-uuid", parent.session)).status, 404);
+      assert.equal((await call("GET", `/api/requests/${id}/messages?after=-1`, { cookie: parent.session })).status, 400);
+      const ids = (await db.query("SELECT count(*)::int AS n FROM request_messages WHERE request_id = $1", [id])).rows[0].n;
+      assert.equal(ids, 2, "nothing was written by anyone else");
+    });
+
+    test("only the author edits or deletes a message; a deleted message keeps its place without text or files", async () => {
+      const { spec, parent, id } = await conversation();
+      const mine = (await send(id, parent.session, { body: "First version" })).json.message;
+      const before = (await poll(id, spec.session)).json.state.lastSeq;
+
+      assert.equal((await call("PATCH", `/api/requests/${id}/messages/${mine.id}`, { cookie: spec.session, body: { body: "hijack" } })).status, 403);
+      assert.equal((await call("DELETE", `/api/requests/${id}/messages/${mine.id}`, { cookie: spec.session })).status, 403);
+      const edited = await call("PATCH", `/api/requests/${id}/messages/${mine.id}`, { cookie: parent.session, body: { body: "Second version" } });
+      assert.equal(edited.status, 200, edited.text);
+      assert.equal(edited.json.message.body, "Second version");
+      assert.ok(edited.json.message.editedAt);
+      assert.equal((await call("PATCH", `/api/requests/${id}/messages/${mine.id}`, { cookie: parent.session, body: { body: "" } })).status, 400, "a text-only message cannot be emptied");
+
+      const changes = await poll(id, spec.session, before);
+      assert.deepEqual(changes.json.messages.map((m) => [m.id, m.body]), [[mine.id, "Second version"]], "the poll delivers edits");
+
+      const up = await uploadFile(id, parent.session, png());
+      const withFile = (await send(id, parent.session, { body: "with file", attachmentIds: [up.json.attachment.id] })).json.message;
+      const reply = (await send(id, spec.session, { body: "answer", replyToId: withFile.id })).json.message;
+      const removed = await call("DELETE", `/api/requests/${id}/messages/${withFile.id}`, { cookie: parent.session });
+      assert.equal(removed.status, 200, removed.text);
+      assert.equal(removed.json.message.deleted, true);
+      assert.equal(removed.json.message.body, "");
+      assert.deepEqual(removed.json.message.attachments, []);
+      const row = (await db.query("SELECT body, deleted_at IS NOT NULL AS deleted FROM request_messages WHERE id = $1", [withFile.id])).rows[0];
+      assert.deepEqual(row, { body: "", deleted: true }, "the text is gone from the database");
+      assert.equal((await db.query("SELECT 1 FROM request_message_attachments WHERE id = $1", [up.json.attachment.id])).rowCount, 0, "and the file row");
+      assert.equal((await call("GET", `/api/requests/${id}/attachments/${up.json.attachment.id}`, { cookie: spec.session })).status, 404);
+      assert.equal((await call("DELETE", `/api/requests/${id}/messages/${withFile.id}`, { cookie: parent.session })).status, 404, "already deleted");
+      assert.equal((await call("PATCH", `/api/requests/${id}/messages/${withFile.id}`, { cookie: parent.session, body: { body: "revive" } })).status, 404);
+
+      const all = (await poll(id, spec.session)).json.messages;
+      const answer = all.find((m) => m.id === reply.id);
+      assert.deepEqual([answer.replyTo.deleted, answer.replyTo.snippet], [true, ""], "an answer to a deleted message shows no text");
+    });
+
+    test("parallel writers do not make the poller skip messages", async () => {
+      const { spec, parent, id } = await conversation();
+      const seen = new Set();
+      let cursor = "0";
+      let stop = false;
+      const poller = (async () => {
+        while (!stop) {
+          const r = await poll(id, parent.session, cursor);
+          for (const m of r.json?.messages ?? []) seen.add(m.id);
+          const last = r.json?.state?.lastSeq;
+          if (last && BigInt(last) > BigInt(cursor)) cursor = last;
+        }
+      })();
+      const writer = async (who, tag) => {
+        for (let i = 0; i < 12; i++) assert.equal((await send(id, who.session, { body: `${tag}${i}` })).status, 201);
+      };
+      await Promise.all([writer(parent, "p"), writer(spec, "s")]);
+      await new Promise((r) => setTimeout(r, 800));
+      stop = true;
+      await poller;
+      const stored = (await db.query("SELECT id::text FROM request_messages WHERE request_id = $1", [id])).rows.map((r) => r.id);
+      assert.equal(stored.length, 24);
+      assert.deepEqual(stored.filter((m) => !seen.has(m)), [], "every stored message reached the poller");
+    });
+
+    test("parallel uploads cannot exceed the number of files waiting to be sent", async () => {
+      const { parent, id } = await conversation();
+      const results = await Promise.all(Array.from({ length: 6 }, () => uploadFile(id, parent.session, png())));
+      assert.equal(results.filter((r) => r.status === 201).length, 3, results.map((r) => r.status).join(","));
+      const { rows } = await db.query("SELECT count(*)::int AS n FROM request_message_attachments WHERE request_id = $1 AND message_id IS NULL", [id]);
+      assert.equal(rows[0].n, 3);
+    });
+
+    test("after completion or cancellation the chat is read-only", async () => {
+      const { spec, parent, id } = await conversation();
+      const msg = (await send(id, parent.session, { body: "Before closing" })).json.message;
+      assert.equal((await post(`/api/requests/${id}/status`, { action: "complete" }, { cookie: spec.session })).status, 200);
+      const closed = await send(id, parent.session, { body: "After closing" });
+      assert.equal(closed.status, 409);
+      assert.equal(closed.json.error.code, "chat_closed");
+      assert.equal((await call("PATCH", `/api/requests/${id}/messages/${msg.id}`, { cookie: parent.session, body: { body: "edit" } })).status, 409);
+      assert.equal((await call("DELETE", `/api/requests/${id}/messages/${msg.id}`, { cookie: parent.session })).status, 409);
+      assert.equal((await uploadFile(id, parent.session, png())).status, 409);
+      const read = await poll(id, spec.session);
+      assert.equal(read.status, 200);
+      assert.equal(read.json.state.canWrite, false);
+      assert.deepEqual(read.json.messages.map((m) => m.body), ["Before closing"]);
+
+      // Declined before acceptance: there never was a chat.
+      const other = await conversation({ accept: false });
+      assert.equal((await post(`/api/requests/${other.id}/status`, { action: "decline", reason: "" }, { cookie: other.spec.session })).status, 200);
+      assert.equal((await poll(other.id, other.parent.session)).status, 404);
+    });
+
+    test("message input is validated: empty, too long, control characters, foreign answers and files", async () => {
+      const { spec, parent, id } = await conversation();
+      const other = await conversation();
+      const foreign = (await send(other.id, other.parent.session, { body: "elsewhere" })).json.message;
+      const foreignFile = (await uploadFile(id, spec.session, png())).json.attachment;
+
+      for (const body of [{}, { body: "" }, { body: "   \n " }, { body: "a".repeat(2001) }, { body: "bad\u0000byte" }, { body: 42 }, { body: "x", attachmentIds: "nope" }, { body: "x", replyToId: "nope" }]) {
+        assert.equal((await send(id, parent.session, body)).status, 400, JSON.stringify(body).slice(0, 60));
+      }
+      assert.equal((await send(id, parent.session, { body: "x", replyToId: foreign.id })).status, 400, "an answer to another request's message");
+      assert.equal((await send(id, parent.session, { body: "x", attachmentIds: [foreignFile.id] })).status, 400, "someone else's upload");
+      assert.equal((await send(id, parent.session, { body: "a".repeat(2000) })).status, 201, "exactly the limit");
+      assert.equal((await call("POST", `/api/requests/${id}/messages`, { cookie: parent.session, raw: "{not json", headers: { "Content-Type": "application/json" } })).status, 400);
+    });
+
+    test("attachments: content-sniffed types, size limit, private until sent, downloads are sandboxed", async () => {
+      const { spec, parent, id } = await conversation();
+      assert.equal((await uploadFile(id, parent.session, Buffer.from("<html><script>alert(1)</script></html>"), { name: "x.html" })).status, 415);
+      assert.equal((await uploadFile(id, parent.session, Buffer.from(`%PDF-1.4\n/JavaScript (app.alert(1))\n%%EOF`, "latin1"), { name: "x.pdf" })).status, 415);
+      assert.equal((await uploadFile(id, parent.session, Buffer.alloc(0))).status, 400);
+      assert.equal((await uploadFile(id, parent.session, Buffer.alloc(10 * 1024 * 1024 + 1, 0x89))).status, 413);
+
+      const up = await uploadFile(id, parent.session, png(), { name: "../../etc/passwd\".png" });
+      assert.equal(up.status, 201, up.text);
+      const file = up.json.attachment;
+      assert.ok(!file.fileName.includes("/") && !file.fileName.includes('"') && file.fileName.endsWith(".png"));
+      assert.equal((await call("GET", `/api/requests/${id}/attachments/${file.id}`, { cookie: spec.session })).status, 404, "not visible to the other side before sending");
+      assert.equal((await call("GET", `/api/requests/${id}/attachments/${file.id}`, { cookie: parent.session })).status, 200, "the uploader sees it");
+      for (let i = 0; i < 2; i++) assert.equal((await uploadFile(id, parent.session, png())).status, 201);
+      assert.equal((await uploadFile(id, parent.session, png())).status, 409, "at most 3 unsent files");
+
+      const pending = (await db.query("SELECT id FROM request_message_attachments WHERE request_id = $1 AND message_id IS NULL ORDER BY created_at", [id])).rows.map((r) => r.id);
+      assert.equal((await call("DELETE", `/api/requests/${id}/attachments/${pending[2]}`, { cookie: spec.session })).status, 404, "not someone else's");
+      assert.equal((await call("DELETE", `/api/requests/${id}/attachments/${pending[2]}`, { cookie: parent.session })).status, 200);
+      const sent = await send(id, parent.session, { attachmentIds: pending.slice(0, 2) });
+      assert.equal(sent.status, 201, sent.text);
+      assert.equal(sent.json.message.attachments.length, 2);
+      assert.equal((await send(id, parent.session, { attachmentIds: [pending[0]] })).status, 400, "a file is sent once");
+
+      const dl = await call("GET", `/api/requests/${id}/attachments/${file.id}`, { cookie: spec.session });
+      assert.equal(dl.status, 200);
+      assert.match(dl.headers.get("content-disposition") ?? "", /^attachment;/);
+      assert.equal(dl.headers.get("x-content-type-options"), "nosniff");
+      assert.match(dl.headers.get("content-security-policy") ?? "", /sandbox/);
+      assert.equal(dl.headers.get("content-type"), "image/png");
+      assert.equal((await call("GET", `/api/requests/${other(id)}/attachments/${file.id}`, { cookie: spec.session })).status, 404, "the file only under its own request");
+
+      const mod = await staff("moderator");
+      assert.equal((await call("GET", `/api/requests/${id}/attachments/${file.id}`, { cookie: mod.session })).status, 200);
+      const audit = (await db.query("SELECT action, details FROM audit_events WHERE actor_user_id = (SELECT id FROM users WHERE email = $1)", [mod.email])).rows;
+      assert.deepEqual(audit.map((a) => [a.action, a.details.attachmentId]), [["request_attachment.view", file.id]], "a staff download is audited");
+    });
+    const other = (id) => (id.startsWith("0") ? "1" : "0") + id.slice(1);
+
+    test("a new message notifies the other side once until they read; no text in notifications", async () => {
+      const { spec, parent, id } = await conversation();
+      const m1 = (await send(id, parent.session, { body: "Secret text 9134" })).json.message;
+      await send(id, parent.session, { body: "Second" });
+      let notices = await chatNotices(spec.email);
+      assert.deepEqual(notices.map((n) => [n.kind, n.status, n.entity_id, n.read]), [["request_message", null, id, false]], "one notification for a burst");
+      assert.deepEqual(await chatNotices(parent.email), [], "never the sender");
+      const leaked = await db.query("SELECT 1 FROM notifications WHERE status LIKE '%9134%' OR kind LIKE '%9134%'");
+      assert.equal(leaked.rowCount, 0);
+
+      assert.equal((await call("POST", `/api/requests/${id}/messages/read`, { cookie: spec.session, body: { lastMessageId: m1.id } })).status, 200);
+      notices = await chatNotices(spec.email);
+      assert.equal(notices[0].read, true, "reading the chat clears its notification");
+      await send(id, parent.session, { body: "Third" });
+      assert.equal((await chatNotices(spec.email)).length, 2, "the next message notifies again");
+
+      const list = await fetch(`${BASE}/ru/notifications`, { headers: { Cookie: spec.session } });
+      const html = await list.text();
+      assert.ok(html.includes(`/ru/requests/${id}`), "the notification links to the chat");
+      assert.ok(!html.includes("Secret text 9134"));
+    });
+
+    test("a suspended side blocks sending; the history stays readable", async () => {
+      const { spec, parent, id } = await conversation();
+      await send(id, parent.session, { body: "Hello" });
+      await db.query("UPDATE users SET status = 'suspended' WHERE email = $1", [spec.email]);
+      const res = await send(id, parent.session, { body: "Are you there?" });
+      assert.equal(res.status, 409);
+      assert.equal(res.json.error.code, "unavailable");
+      const read = await poll(id, parent.session);
+      assert.equal(read.status, 200);
+      assert.equal(read.json.state.canWrite, false);
+    });
+
+    test("machine translation: only the two sides, cached per language, dropped when the message changes", async () => {
+      const { spec, parent, id } = await conversation();
+      const msg = (await send(id, spec.session, { body: "Salom, ertaga uchrashamizmi?" })).json.message;
+      const tr = (cookie, lang = "ru", messageId = msg.id, origin = BASE) => call("POST", `/api/requests/${id}/messages/${messageId}/translate`, { cookie, body: { lang }, origin });
+
+      // Access is checked before anything else, whether or not a provider is configured.
+      for (const o of [await register(), await publishedSpecialist(), await staff("moderator")]) {
+        assert.equal((await tr(o.session)).status, 404, "stranger");
+      }
+      assert.equal((await tr(null)).status, 401);
+      assert.equal((await tr(parent.session, "ru", msg.id, "https://evil.example")).status, 403);
+      assert.equal((await tr(parent.session, "de")).status, 400, "unknown language");
+      assert.equal((await tr(parent.session, "ru", "00000000-0000-4000-8000-000000000000")).status, 404);
+
+      const first = await tr(parent.session);
+      if (first.status === 503) return; // no provider on this server (TRANSLATION_PROVIDER unset): access checks only
+      assert.equal(first.status, 200, first.text);
+      assert.equal(first.json.translation.fallback, false);
+      assert.equal(first.json.translation.lang, "ru");
+      const cached = async () => (await db.query("SELECT target_lang FROM request_message_translations WHERE message_id = $1 ORDER BY 1", [msg.id])).rows.map((r) => r.target_lang);
+      assert.deepEqual(await cached(), ["ru"]);
+      assert.equal((await tr(parent.session)).json.translation.text, first.json.translation.text, "served from the cache");
+
+      const kaa = await tr(parent.session, "kaa");
+      assert.deepEqual([kaa.json.translation.fallback, kaa.json.translation.lang], [true, "uz"], "Karakalpak readers get Uzbek");
+      assert.equal((await tr(parent.session, "uz-cyrl")).status, 200);
+      assert.deepEqual(await cached(), ["ru", "uz", "uzbcyr"]);
+
+      assert.equal((await call("PATCH", `/api/requests/${id}/messages/${msg.id}`, { cookie: spec.session, body: { body: "Salom! Ertaga soat 15:00 da." } })).status, 200);
+      assert.deepEqual(await cached(), [], "an edit drops translations of the old text");
+      assert.equal((await call("DELETE", `/api/requests/${id}/messages/${msg.id}`, { cookie: spec.session })).status, 200);
+      assert.equal((await tr(parent.session)).status, 404, "a deleted message is not translated");
+
+      // Read-only chats can still be translated.
+      const later = (await send(id, spec.session, { body: "Xayr" })).json.message;
+      assert.equal((await post(`/api/requests/${id}/status`, { action: "complete" }, { cookie: spec.session })).status, 200);
+      assert.equal((await tr(parent.session, "ru", later.id)).status, 200);
+    });
+
+    test("moderators read a chat only with a reason; every view is audited; nobody else can use the route", async () => {
+      const { parent, spec, id } = await conversation();
+      await send(id, parent.session, { body: "Complaint material 4410" });
+      const mod = await staff("moderator");
+      const route = `/api/moderation/requests/${id}/chat`;
+      assert.equal((await post(route, {}, { cookie: mod.session })).status, 400, "no reason");
+      assert.equal((await post(route, { reason: "abc" }, { cookie: mod.session })).status, 400, "too short");
+      assert.equal((await post(route, { reason: "Complaint #12" }, { cookie: mod.session, origin: "https://evil.example" })).status, 403);
+      for (const c of [parent.session, spec.session, (await register()).session]) {
+        assert.equal((await post(route, { reason: "Complaint #12" }, { cookie: c })).status, 404);
+      }
+      assert.equal((await post(route, { reason: "Complaint #12" })).status, 401);
+      assert.equal((await post("/api/moderation/requests/00000000-0000-4000-8000-000000000000/chat", { reason: "Complaint #12" }, { cookie: mod.session })).status, 404);
+
+      const opened = await post(route, { reason: "Complaint #12" }, { cookie: mod.session });
+      assert.equal(opened.status, 200, opened.text);
+      assert.deepEqual(opened.json.messages.map((m) => m.body), ["Complaint material 4410"]);
+      assert.ok(!opened.text.includes("+998901234567"), "no parent phone in the moderator view");
+      const audit = (await db.query("SELECT action, details, target_user_id FROM audit_events WHERE actor_user_id = (SELECT id FROM users WHERE email = $1)", [mod.email])).rows;
+      assert.equal(audit.length, 1);
+      assert.equal(audit[0].action, "request_chat.view");
+      assert.deepEqual(audit[0].details, { requestId: id, reason: "Complaint #12" });
+
+      const listPage = await fetch(`${BASE}/ru/moderation/requests`, { headers: { Cookie: mod.session } });
+      assert.equal(listPage.status, 200);
+      assert.ok(!(await listPage.text()).includes("Complaint material 4410"), "the list shows no texts");
+      const parentView = await fetch(`${BASE}/ru/moderation/requests`, { headers: { Cookie: parent.session }, redirect: "manual" });
+      const parentHtml = await parentView.text();
+      assert.ok(parentView.status === 404 || parentHtml.includes("This page could not be found"));
+    });
+  });
+
   describe("MVP cabinets: services, children, favourites, organizations", () => {
     const del = (path, cookie, origin = BASE) => fetch(BASE + path, { method: "DELETE", headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) } }).then((r) => r.status);
     const looksMissing = async (res) => res.status === 404 || (res.status === 200 && (await res.text()).includes("This page could not be found"));
@@ -1354,6 +1759,70 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       const othersSettings = await (await fetch(`${BASE}/ru/settings`, { headers: { Cookie: other.session } })).text();
       assert.ok(!othersSettings.includes(created.json.id));
       assert.equal(await del(`/api/children/${created.json.id}`, parent.session), 200);
+    });
+
+    test("a child's weekly availability: the parent sets, changes and clears it; nobody else reads or changes it", async () => {
+      const parent = await register();
+      const other = await register();
+      const spec = await specialist();
+      const child = await post("/api/children", { label: "Avail", birthYear: new Date().getUTCFullYear() - 7, directions: [] }, { cookie: parent.session });
+      assert.equal(child.status, 201, child.text);
+      const url = `/api/children/${child.json.id}/availability`;
+      const get = async (path, cookie) => {
+        const res = await fetch(BASE + path, { headers: cookie ? { Cookie: cookie } : {} });
+        return { status: res.status, json: await res.json().catch(() => null) };
+      };
+      const stored = async () => (await db.query("SELECT availability, availability_tz FROM child_profiles WHERE id = $1", [child.json.id])).rows[0];
+      const schedule = { timezone: "Asia/Tashkent", slots: [{ day: 3, start: "16:00", end: "17:00" }, { day: 1, start: "15:00", end: "16:00" }, { day: 3, start: "15:00", end: "16:00" }] };
+
+      // Set: sorted and joined, kept on the child's own row.
+      const set = await post(url, schedule, { cookie: parent.session });
+      assert.equal(set.status, 200, set.text);
+      const mine = await get(url, parent.session);
+      assert.equal(mine.status, 200);
+      assert.deepEqual(mine.json.availability, { timezone: "Asia/Tashkent", slots: [{ day: 1, start: 900, end: 960 }, { day: 3, start: 900, end: 1020 }] });
+      const listed = await get("/api/children?lang=en", parent.session);
+      assert.ok(listed.json.children.some((c) => c.id === child.json.id && c.summary === "Mon 15:00–16:00; Wed 15:00–17:00 (Tashkent)"), JSON.stringify(listed.json));
+      // The parent may send a copy to a specialist: "convenient time" now fits a whole week (300 characters).
+      const week = "Mon 15:00–16:00, 17:00–18:00; ".repeat(10).slice(0, 300);
+      const request = { specialistId: spec.profileId, contactName: "Anna", contactPhone: "+998901234567", helpDirection: await categorySlug(), preferredFormat: "online", contactTime: week, comment: "" };
+      const sent = await post("/api/requests", request, { cookie: parent.session });
+      assert.equal(sent.status, 201, sent.text);
+      assert.equal((await db.query("SELECT contact_time FROM service_requests WHERE id = $1", [sent.json.id])).rows[0].contact_time, week.trim());
+      assert.equal((await post("/api/requests", { ...request, contactTime: `${week}x` }, { cookie: other.session })).status, 400);
+
+      // Another parent, a specialist and a visitor can neither read nor change it.
+      const before = await stored();
+      assert.equal((await get(url, other.session)).status, 404, "other parent: unknown id");
+      assert.equal((await post(url, { timezone: "Europe/Moscow", slots: [] }, { cookie: other.session })).status, 404);
+      assert.equal(await del(url, other.session), 404);
+      assert.ok(!JSON.stringify((await get("/api/children?lang=ru", other.session)).json).includes(child.json.id));
+      assert.equal((await get(url, spec.session)).status, 403, "specialists never see a child's schedule");
+      assert.equal((await post(url, schedule, { cookie: spec.session })).status, 403);
+      assert.equal((await get("/api/children", spec.session)).status, 403);
+      assert.equal((await get(url)).status, 401);
+      assert.equal((await post(url, schedule)).status, 401);
+      assert.equal((await post(url, schedule, { cookie: parent.session, origin: "https://evil.example" })).status, 403, "CSRF");
+      assert.equal(await del(url, parent.session, "https://evil.example"), 403);
+      assert.equal((await get("/api/children/not-a-uuid/availability", parent.session)).status, 404);
+      assert.deepEqual(await stored(), before, "nothing changed");
+
+      // Invalid input is refused with the row to fix.
+      const overlap = await post(url, { timezone: "Asia/Tashkent", slots: [{ day: 2, start: "10:00", end: "12:00" }, { day: 2, start: "11:00", end: "13:00" }] }, { cookie: parent.session });
+      assert.equal(overlap.status, 400);
+      assert.deepEqual(overlap.json.error.issue, { code: "overlap", index: 1 });
+      for (const bad of [{ timezone: "Mars/Base", slots: [] }, { timezone: "Asia/Tashkent", slots: [{ day: 8, start: "10:00", end: "11:00" }] }, { timezone: "Asia/Tashkent", slots: [{ day: 1, start: "10:10", end: "11:00" }] }, { timezone: "Asia/Tashkent", slots: [{ day: 1, start: "12:00", end: "11:00" }] }]) {
+        assert.equal((await post(url, bad, { cookie: parent.session })).status, 400, JSON.stringify(bad));
+      }
+      assert.deepEqual(await stored(), before, "refused input changes nothing");
+
+      // Change, then clear.
+      assert.equal((await post(url, { timezone: "Asia/Almaty", slots: [{ day: 6, start: "10:00", end: "12:30" }] }, { cookie: parent.session })).status, 200);
+      assert.deepEqual(await stored(), { availability: [{ day: 6, start: 600, end: 750 }], availability_tz: "Asia/Almaty" });
+      assert.equal(await del(url, parent.session), 200);
+      assert.deepEqual((await stored()).availability, []);
+      assert.ok(!(await get("/api/children?lang=ru", parent.session)).json.children.some((c) => c.id === child.json.id), "no schedule, nothing to prefill");
+      assert.equal(await del(`/api/children/${child.json.id}`, parent.session), 200);
     });
 
     test("favourites and viewing history are the parent's own; hidden profiles cannot be added", async () => {
@@ -1421,6 +1890,271 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
         const res = await fetch(`${BASE}/ru/organizations?q=${encodeURIComponent(v)}&city=${encodeURIComponent(v)}&type=${encodeURIComponent(v)}&page=${encodeURIComponent(v)}`, { headers: { Cookie: parent.session } });
         assert.ok(res.status < 500, v.slice(0, 10));
       }
+    });
+  });
+
+  describe("regular lessons and the diary", () => {
+    /** Any method, JSON body, same origin; never follows redirects. */
+    async function call(method, path, { cookie, body } = {}) {
+      const res = await fetch(BASE + path, {
+        method,
+        redirect: "manual",
+        headers: { Origin: BASE, ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const text = await res.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // a page
+      }
+      return { status: res.status, json, text };
+    }
+    const MON_15_18 = { timezone: "Asia/Tashkent", slots: [{ day: 1, start: "15:00", end: "18:00" }] };
+    const MON_16_19 = { timezone: "Asia/Tashkent", slots: [{ day: 1, start: "16:00", end: "19:00" }] };
+    const notices = async (email, kind) =>
+      (await db.query("SELECT entity_id FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = $1) AND kind = $2", [email, kind])).rows;
+
+    async function specialistWithTime() {
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: `Spec ${randomBytes(3).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      const set = await post("/api/profile/availability", MON_15_18, { cookie: spec.session });
+      assert.equal(set.status, 200, set.text);
+      return { ...spec, profileId: rows[0].id };
+    }
+    async function parentWithChild(schedule = MON_16_19) {
+      const parent = await register();
+      const child = await post("/api/children", { label: "Sun", birthYear: new Date().getUTCFullYear() - 6, directions: [] }, { cookie: parent.session });
+      assert.equal(child.status, 201, child.text);
+      assert.equal((await post(`/api/children/${child.json.id}/availability`, schedule, { cookie: parent.session })).status, 200);
+      return { ...parent, childId: child.json.id };
+    }
+    async function acceptedRequest(spec, parent, { accept = true } = {}) {
+      const body = { specialistId: spec.profileId, contactName: "Anna", contactPhone: "+998901234567", helpDirection: await categorySlug(), preferredFormat: "online", contactTime: "", comment: "" };
+      const created = await post("/api/requests", body, { cookie: parent.session });
+      assert.equal(created.status, 201, created.text);
+      if (accept) assert.equal((await post(`/api/requests/${created.json.id}/status`, { action: "accept" }, { cookie: spec.session })).status, 200);
+      return created.json.id;
+    }
+    const book = (requestId, cookie, childId, start = "16:00", end = "17:00") =>
+      post(`/api/requests/${requestId}/lessons`, { childId, subject: "Speech sounds", slots: [{ day: 1, start, end }] }, { cookie });
+
+    test("only a specialist sets their own free time", async () => {
+      const spec = await specialistWithTime();
+      const mine = await call("GET", "/api/profile/availability", { cookie: spec.session });
+      assert.equal(mine.status, 200);
+      assert.deepEqual(mine.json.availability, { timezone: "Asia/Tashkent", slots: [{ day: 1, start: 900, end: 1080 }] });
+      const parent = await register();
+      assert.equal((await post("/api/profile/availability", MON_15_18, { cookie: parent.session })).status, 403);
+      assert.equal((await post("/api/profile/availability", MON_15_18)).status, 401);
+      assert.equal((await post("/api/profile/availability", MON_15_18, { cookie: spec.session, origin: "https://evil.example" })).status, 403);
+      assert.equal((await post("/api/profile/availability", { timezone: "Asia/Tashkent", slots: [{ day: 1, start: "15:15", end: "16:00" }] }, { cookie: spec.session })).status, 400);
+    });
+
+    test("booking: only the requesting parent, only after acceptance, only inside the common free time, never twice", async () => {
+      const spec = await specialistWithTime();
+      const parent = await parentWithChild();
+      const stranger = await parentWithChild();
+      const requestId = await acceptedRequest(spec, parent, { accept: false });
+
+      assert.equal((await call("GET", `/api/requests/${requestId}/lessons`, { cookie: parent.session })).status, 404, "not before acceptance");
+      assert.equal((await book(requestId, parent.session, parent.childId)).status, 409, "not before acceptance");
+      assert.equal((await post(`/api/requests/${requestId}/status`, { action: "accept" }, { cookie: spec.session })).status, 200);
+
+      const ctx = await call("GET", `/api/requests/${requestId}/lessons`, { cookie: parent.session });
+      assert.equal(ctx.status, 200, ctx.text);
+      assert.deepEqual(ctx.json.children[0].windows, [{ day: 1, start: 960, end: 1080 }], "Mon 16:00–18:00 is common");
+      assert.equal((await call("GET", `/api/requests/${requestId}/lessons`, { cookie: stranger.session })).status, 404);
+      assert.equal((await call("GET", `/api/requests/${requestId}/lessons`, { cookie: spec.session })).status, 403);
+
+      assert.equal((await book(requestId, stranger.session, stranger.childId)).status, 404, "another parent cannot book on this request");
+      assert.equal((await book(requestId, parent.session, stranger.childId)).status, 404, "nor for another family's child");
+      assert.equal((await book(requestId, spec.session, parent.childId)).status, 403);
+      assert.equal((await book(requestId, parent.session, parent.childId, "15:00", "16:00")).status, 409, "15:00 is outside the child's time");
+      assert.equal((await book(requestId, parent.session, parent.childId, "16:00", "16:15")).status, 400);
+
+      const ok = await book(requestId, parent.session, parent.childId);
+      assert.equal(ok.status, 201, ok.text);
+      assert.equal((await book(requestId, parent.session, parent.childId, "17:00", "18:00")).status, 409, "one active series per request");
+      assert.deepEqual((await notices(spec.email, "lesson_booked")).map((n) => n.entity_id), [ok.json.id]);
+
+      // Another family wants the same specialist at the same hour: the booked hour is no longer offered or bookable.
+      const other = await parentWithChild();
+      const otherRequest = await acceptedRequest(spec, other);
+      const otherCtx = await call("GET", `/api/requests/${otherRequest}/lessons`, { cookie: other.session });
+      assert.deepEqual(otherCtx.json.children[0].windows, [{ day: 1, start: 1020, end: 1080 }]);
+      assert.equal((await book(otherRequest, other.session, other.childId)).status, 409);
+      const held = await db.query("SELECT count(*)::int AS n FROM lesson_slot_holds WHERE specialist_profile_id = $1", [spec.profileId]);
+      assert.equal(held.rows[0].n, 2, "two 30-minute cells held");
+
+      // Concurrent attempts for the last free hour: exactly one wins.
+      const [a, b] = await Promise.all([book(otherRequest, other.session, other.childId, "17:00", "18:00"), book(otherRequest, other.session, other.childId, "17:00", "18:00")]);
+      assert.deepEqual([a.status, b.status].sort(), [201, 409]);
+    });
+
+    test("lesson pages and the diary are visible to the two sides only; only the specialist writes", async () => {
+      const spec = await specialistWithTime();
+      const parent = await parentWithChild();
+      const strangerParent = await parentWithChild();
+      const strangerSpec = await specialistWithTime();
+      const requestId = await acceptedRequest(spec, parent);
+      const series = (await book(requestId, parent.session, parent.childId)).json.id;
+
+      for (const who of [parent, spec]) assert.equal((await call("GET", `/ru/lessons/${series}`, { cookie: who.session })).status, 200);
+      for (const who of [strangerParent, strangerSpec]) {
+        // A streamed page answers 200 with the not-found page once rendering started (as for request pages).
+        for (const page of [`/ru/lessons/${series}`, `/ru/diary/${series}`]) {
+          const res = await call("GET", page, { cookie: who.session });
+          assert.ok(res.status === 404 || (res.status === 200 && res.text.includes("This page could not be found")), `${page}: ${res.status}`);
+          assert.ok(!res.text.includes("Speech sounds"), "nothing of the series leaks");
+        }
+        assert.equal((await call("GET", `/api/diary/${series}`, { cookie: who.session })).status, 404);
+      }
+      const card = await call("GET", `/ru/lessons/${series}`, { cookie: spec.session });
+      assert.ok(!card.text.includes("+998901234567"), "no phone on the student card");
+
+      const entry = { lessonDate: new Date().toISOString().slice(0, 10), topic: "Sound R", homework: "Practice 5 minutes", grade: 5, comment: "Great effort" };
+      assert.equal((await post(`/api/diary/${series}`, entry, { cookie: parent.session })).status, 403, "the parent reads, does not write");
+      assert.equal((await post(`/api/diary/${series}`, entry, { cookie: strangerSpec.session })).status, 404);
+      assert.equal((await post(`/api/diary/${series}`, entry, { cookie: strangerParent.session })).status, 404);
+      assert.equal((await post(`/api/diary/${series}`, entry)).status, 401);
+      const created = await post(`/api/diary/${series}`, entry, { cookie: spec.session });
+      assert.equal(created.status, 201, created.text);
+      assert.equal((await post(`/api/diary/${series}`, { ...entry, topic: "Sound R, again" }, { cookie: spec.session })).status, 200, "same date edits");
+      assert.equal((await post(`/api/diary/${series}`, { ...entry, grade: 7 }, { cookie: spec.session })).status, 400);
+
+      const read = await call("GET", `/api/diary/${series}`, { cookie: parent.session });
+      assert.equal(read.status, 200);
+      assert.deepEqual(read.json.entries.map((e) => [e.topic, e.grade]), [["Sound R, again", 5]]);
+      assert.equal((await notices(parent.email, "diary_entry")).length, 1, "the parent hears about a new entry once");
+
+      const del = (cookie) => call("DELETE", `/api/diary/${series}/entries/${created.json.id}`, { cookie });
+      assert.equal((await del(parent.session)).status, 403);
+      assert.equal((await del(strangerSpec.session)).status, 404);
+      assert.equal((await del(spec.session)).status, 200);
+      assert.equal((await del(spec.session)).status, 404);
+    });
+
+    test("cancelling: either side, never a stranger; the time is freed; the diary becomes read-only", async () => {
+      const spec = await specialistWithTime();
+      const parent = await parentWithChild();
+      const stranger = await parentWithChild();
+      const requestId = await acceptedRequest(spec, parent);
+      const series = (await book(requestId, parent.session, parent.childId)).json.id;
+
+      assert.equal((await post(`/api/lessons/${series}/cancel`, {}, { cookie: stranger.session })).status, 404);
+      assert.equal((await post(`/api/lessons/${series}/cancel`, {}, { cookie: spec.session, origin: "https://evil.example" })).status, 403);
+      assert.equal((await post(`/api/lessons/${series}/cancel`, {}, { cookie: parent.session })).status, 200);
+      assert.equal((await post(`/api/lessons/${series}/cancel`, {}, { cookie: spec.session })).status, 409, "already cancelled");
+      assert.deepEqual((await notices(spec.email, "lesson_cancelled")).map((n) => n.entity_id), [series]);
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM lesson_slot_holds WHERE series_id = $1", [series])).rows[0].n, 0);
+      const entry = { lessonDate: new Date().toISOString().slice(0, 10), topic: "t" };
+      assert.equal((await post(`/api/diary/${series}`, entry, { cookie: spec.session })).status, 409);
+
+      // The freed hour can be booked again; ending the request ends the lessons too.
+      const again = await book(requestId, parent.session, parent.childId);
+      assert.equal(again.status, 201, again.text);
+      assert.equal((await post(`/api/requests/${requestId}/status`, { action: "cancel" }, { cookie: parent.session })).status, 200);
+      const { rows } = await db.query("SELECT status FROM lesson_series WHERE id = $1", [again.json.id]);
+      assert.equal(rows[0].status, "cancelled");
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM lesson_slot_holds WHERE series_id = $1", [again.json.id])).rows[0].n, 0);
+    });
+
+    test("start pages: the specialist sees the week of lessons, the parent sees the lessons above the catalog", async () => {
+      const spec = await specialistWithTime();
+      const parent = await parentWithChild();
+      const requestId = await acceptedRequest(spec, parent);
+      const series = (await book(requestId, parent.session, parent.childId)).json.id;
+      const specHome = await call("GET", "/ru", { cookie: spec.session });
+      assert.equal(specHome.status, 200);
+      assert.ok(specHome.text.includes(`/ru/lessons/${series}`), "the lesson links to the student card");
+      assert.ok(specHome.text.includes(`/ru/requests/${requestId}#chat`), "and to the chat");
+      const parentHome = await call("GET", "/ru", { cookie: parent.session });
+      assert.equal(parentHome.status, 200);
+      assert.ok(parentHome.text.includes(`/ru/lessons/${series}`));
+      const stranger = await specialistWithTime();
+      assert.ok(!(await call("GET", "/ru", { cookie: stranger.session })).text.includes(series), "nobody else's lessons");
+    });
+  });
+
+  describe("specialist accounts and the catalog", () => {
+    test("specialists are sent to their cabinet instead of the specialist catalog", async () => {
+      const spec = await register(uniq(), { role: "specialist" });
+      for (const path of ["/ru", "/ru/specialists", "/ru/specialists?category=tutor&page=2"]) {
+        const res = await fetch(BASE + path, { redirect: "manual", headers: { Cookie: spec.session } });
+        const body = res.status === 200 ? await res.text() : "";
+        assert.ok(
+          ([303, 307, 308].includes(res.status) && (res.headers.get("location") ?? "").includes("/ru/account")) || body.includes("/ru/account\""),
+          `${path} -> ${res.status}`,
+        );
+        assert.ok(!body.includes("Найдено:"), `${path}: no catalog results`);
+      }
+      const parent = await register();
+      const res = await fetch(`${BASE}/ru/specialists`, { redirect: "manual", headers: { Cookie: parent.session } });
+      assert.equal(res.status, 200, "parents still see the catalog");
+    });
+  });
+
+  describe("search, 404 pages and abuse limits", () => {
+    test("a query matches every word, in either script, and puts the name match first", async () => {
+      const spec = await register(uniq(), { role: "specialist" });
+      const tail = randomBytes(4).toString("hex");
+      const p = { displayName: `Алия Zq${tail}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      const parent = await register();
+      const find = async (q) => {
+        const html = await (await fetch(`${BASE}/ru/specialists?q=${encodeURIComponent(q)}&verified=0`, { headers: { Cookie: parent.session } })).text();
+        return html.includes(`/ru/specialists/${rows[0].id}`);
+      };
+      assert.equal(await find(`Алия Zq${tail}`), true, "both words, same script");
+      assert.equal(await find(`zq${tail} алия`), true, "word order does not matter");
+      assert.equal(await find(`aliya zq${tail}`), true, "Latin spelling of a Cyrillic name");
+      assert.equal(await find(`Алия Zq${tail} несуществующее`), false, "every word must match");
+      for (const hostile of ["' OR 1=1--", "%", "_", "\\", "a b c d e f g h i j k l"]) {
+        const res = await fetch(`${BASE}/ru/specialists?q=${encodeURIComponent(hostile)}`, { headers: { Cookie: parent.session } });
+        assert.ok(res.status < 500, hostile);
+      }
+    });
+
+    test("catalog addresses with empty or unknown parameters are replaced once by the short one, without loops", async () => {
+      const parent = await register();
+      const go = async (qs) => (await fetch(`${BASE}/ru/specialists${qs}`, { headers: { Cookie: parent.session } })).text();
+      const target = (html) => html.match(/NEXT_REDIRECT;replace;([^;]*);/)?.[1] ?? null;
+      assert.equal(target(await go("?q=&city=&age=&verified=0&verified=1&sort=popular&utm_source=x")), "/ru/specialists");
+      assert.equal(target(await go("?category=tutor&city=&format=")), "/ru/specialists?category=tutor");
+      assert.equal(target(await go("?q=a++b")), "/ru/specialists?q=a+b", "spaces are normalised");
+      for (const clean of ["", "?category=tutor", "?q=%D0%BB%D0%BE%D0%B3%D0%BE%D0%BF%D0%B5%D0%B4+%D0%90%D0%BB%D0%B8%D1%8F&sort=rating&page=2", "?verified=0"]) {
+        assert.equal(target(await go(clean)), null, `${clean} is already short`);
+      }
+    });
+
+    test("an unknown address under a language answers 404 and is not indexed", async () => {
+      const res = await fetch(`${BASE}/uz/no-such-page-${randomBytes(3).toString("hex")}`);
+      assert.equal(res.status, 404);
+      assert.match(await res.text(), /noindex/);
+    });
+
+    test("catalog searches are limited per user", async () => {
+      const parent = await register();
+      const id = (await db.query("SELECT id FROM users WHERE email = $1", [parent.email])).rows[0].id;
+      const fetchPage = async () => (await fetch(`${BASE}/ru/specialists?q=logoped`, { headers: { Cookie: parent.session } })).text();
+      assert.ok((await fetchPage()).includes("Найдено"), "normal use works");
+      await db.query("INSERT INTO rate_limits (key, count, reset_at) VALUES ($1, 120, now() + interval '1 minute') ON CONFLICT (key) DO UPDATE SET count = 120, reset_at = now() + interval '1 minute'", [`catalog:user:${id}`]);
+      const limited = await fetchPage();
+      assert.ok(limited.includes("Не удалось загрузить каталог") && !limited.includes("Найдено"), "over the limit the list is not served");
+      await db.query("DELETE FROM rate_limits WHERE key = $1", [`catalog:user:${id}`]);
+      assert.ok((await fetchPage()).includes("Найдено"), "and recovers when the window is over");
+    });
+
+    test("saving a profile name is rate limited", async () => {
+      const r = await register();
+      const id = (await db.query("SELECT id FROM users WHERE email = $1", [r.email])).rows[0].id;
+      await db.query("INSERT INTO rate_limits (key, count, reset_at) VALUES ($1, 60, now() + interval '1 hour')", [`account-name:user:${id}`]);
+      assert.equal((await post("/api/profile/account", { displayName: "Name" }, { cookie: r.session })).status, 429);
     });
   });
 
@@ -1551,6 +2285,171 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal(r.session, undefined);
       const extra = await post("/api/auth/telegram", { auth: { ...forged, is_admin: true }, consent: true });
       assert.ok([401, 501].includes(extra.status));
+    });
+  });
+
+  describe("individual role (ADR 0011)", () => {
+    /** Any method, JSON body, same origin unless told otherwise; never follows redirects. */
+    async function call(method, path, { cookie, body, origin = BASE } = {}) {
+      const res = await fetch(BASE + path, {
+        method,
+        redirect: "manual",
+        headers: { Origin: origin, ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const text = await res.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // a page
+      }
+      return { status: res.status, json, text };
+    }
+    const MON_15_18 = { timezone: "Asia/Tashkent", slots: [{ day: 1, start: "15:00", end: "18:00" }] };
+    const individual = () => register(uniq(), { role: "individual" });
+    const looksMissing = async (res) => res.status === 404 || (res.status === 200 && (await res.text()).includes("This page could not be found"));
+
+    async function specialistWithTime() {
+      const spec = await register(uniq(), { role: "specialist" });
+      const p = { displayName: `Spec ${randomBytes(3).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      assert.equal((await post("/api/profile/availability", MON_15_18, { cookie: spec.session })).status, 200);
+      return { ...spec, profileId: rows[0].id };
+    }
+    async function sendRequest(spec, client) {
+      const body = { specialistId: spec.profileId, contactName: "Anna", contactPhone: "+998901234567", helpDirection: await categorySlug(), preferredFormat: "online", contactTime: "", comment: "" };
+      const created = await post("/api/requests", body, { cookie: client.session });
+      assert.equal(created.status, 201, created.text);
+      return created.json.id;
+    }
+    const accept = async (spec, id) => assert.equal((await post(`/api/requests/${id}/status`, { action: "accept" }, { cookie: spec.session })).status, 200);
+    const book = (id, cookie, childId, start = "16:00", end = "17:00") => post(`/api/requests/${id}/lessons`, { childId, subject: "Reading", slots: [{ day: 1, start, end }] }, { cookie });
+
+    test("sign-up as an individual works; staff roles stay unassignable; onboarding stores only a city", async () => {
+      const r = await individual();
+      assert.equal(r.status, 201, r.text);
+      assert.ok(r.session);
+      assert.equal((await db.query("SELECT role FROM users WHERE email = $1", [r.email])).rows[0].role, "individual");
+      for (const role of ["moderator", "admin", "Individual", "individual "]) {
+        assert.equal((await startSignup(uniq(), { role })).status, 400, role);
+      }
+      const onb = await post("/api/profile/onboarding", { city: "tashkent", diagnosis: "x", role: "admin" }, { cookie: r.session });
+      assert.equal(onb.status, 200, onb.text);
+      const row = (await db.query("SELECT role, city, onboarding_completed_at IS NOT NULL AS done FROM users WHERE email = $1", [r.email])).rows[0];
+      assert.deepEqual(row, { role: "individual", city: "tashkent", done: true }, "the role in the body is ignored");
+    });
+
+    test("an individual has no child records and no staff pages", async () => {
+      const r = await individual();
+      assert.equal((await call("GET", "/api/children", { cookie: r.session })).status, 403);
+      assert.equal((await post("/api/children", { label: "X", birthYear: new Date().getUTCFullYear() - 6, directions: [] }, { cookie: r.session })).status, 403);
+      assert.equal((await post("/api/profile/availability", MON_15_18, { cookie: r.session })).status, 403, "not a specialist");
+      assert.equal((await post("/api/profile/child-needs", { needs: [] }, { cookie: r.session })).status, 403);
+      for (const page of ["/ru/admin/users", "/ru/moderation/organizations", "/ru/moderation/complaints"]) {
+        assert.ok(await looksMissing(await fetch(`${BASE}${page}`, { headers: { Cookie: r.session }, redirect: "manual" })), page);
+      }
+    });
+
+    test("requests, favourites and complaints work for an individual, only on their own objects", async () => {
+      const spec = await specialistWithTime();
+      const me = await individual();
+      const stranger = await individual();
+      const id = await sendRequest(spec, me);
+      const myId = (await db.query("SELECT id FROM users WHERE email = $1", [me.email])).rows[0].id;
+      assert.equal((await db.query("SELECT parent_user_id FROM service_requests WHERE id = $1", [id])).rows[0].parent_user_id, myId);
+      // Horizontal: another individual cannot act on, read or chat in someone else's request.
+      assert.equal((await post(`/api/requests/${id}/status`, { action: "cancel" }, { cookie: stranger.session })).status, 404);
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/requests/${id}`, { headers: { Cookie: stranger.session } })));
+      await accept(spec, id);
+      assert.equal((await call("GET", `/api/requests/${id}/messages`, { cookie: stranger.session })).status, 404);
+      assert.equal((await call("GET", `/api/requests/${id}/lessons`, { cookie: stranger.session })).status, 404);
+      const sent = await post(`/api/requests/${id}/messages`, { body: "Hello" }, { cookie: me.session });
+      assert.ok([200, 201].includes(sent.status), sent.text);
+      // The specialist sees a neutral "for themself" label, nothing else about the person.
+      const page = await (await fetch(`${BASE}/ru/requests/${id}`, { headers: { Cookie: spec.session } })).text();
+      assert.ok(page.includes("Для себя (взрослый)"), "label for the specialist");
+      assert.ok(!page.includes("Мне трудно говорить"), "no notes about needs");
+
+      assert.equal((await post("/api/favorites", { specialistId: spec.profileId, favorite: true }, { cookie: me.session })).status, 200);
+      assert.equal((await post("/api/history/clear", {}, { cookie: me.session })).status, 200);
+      const complaint = { target: "specialist_profile", targetId: spec.profileId, reason: "spam", body: "" };
+      assert.equal((await post("/api/complaints", complaint, { cookie: me.session })).status, 201);
+    });
+
+    test("lessons for themself: no child id, inside the specialist's time, never twice at the same time", async () => {
+      const spec = await specialistWithTime();
+      const spec2 = await specialistWithTime();
+      const me = await individual();
+      const parent = await register();
+      const a = await sendRequest(spec, me);
+      const b = await sendRequest(spec2, me);
+      const p = await sendRequest(spec2, parent);
+      await accept(spec, a);
+      await accept(spec2, b);
+      await accept(spec2, p);
+
+      const ctx = await call("GET", `/api/requests/${a}/lessons`, { cookie: me.session });
+      assert.equal(ctx.status, 200, ctx.text);
+      assert.equal(ctx.json.children.length, 1);
+      assert.equal(ctx.json.children[0].id, "self");
+      assert.deepEqual(ctx.json.children[0].windows, [{ day: 1, start: 900, end: 1080 }], "the specialist's free time");
+
+      assert.equal((await book(a, me.session, "00000000-0000-4000-8000-000000000000")).status, 400, "an individual cannot book for a child id");
+      assert.equal((await book(p, parent.session, "self")).status, 400, "a parent cannot book for 'self'");
+      assert.equal((await book(a, me.session, "self", "18:00", "19:00")).status, 409, "outside the specialist's time");
+      const ok = await book(a, me.session, "self");
+      assert.equal(ok.status, 201, ok.text);
+      const series = (await db.query("SELECT child_id FROM lesson_series WHERE id = $1", [ok.json.id])).rows[0];
+      assert.equal(series.child_id, null);
+      assert.equal((await book(b, me.session, "self")).status, 409, "the person is already booked at that time");
+      assert.equal((await book(b, me.session, "self", "17:00", "18:00")).status, 201, "another time is fine");
+
+      // Horizontal: the series and the diary belong to the two sides only.
+      const stranger = await individual();
+      assert.equal((await post(`/api/lessons/${ok.json.id}/cancel`, {}, { cookie: stranger.session })).status, 404);
+      assert.equal((await call("GET", `/api/diary/${ok.json.id}`, { cookie: stranger.session })).status, 404);
+      assert.equal((await call("GET", `/api/diary/${ok.json.id}`, { cookie: me.session })).status, 200);
+      assert.equal((await post(`/api/lessons/${ok.json.id}/cancel`, {}, { cookie: me.session })).status, 200);
+    });
+
+    test("notes about needs: own only, consent required, deletable, invisible to everyone else", async () => {
+      const me = await individual();
+      const parent = await register();
+      const spec = await register(uniq(), { role: "specialist" });
+      const url = "/api/profile/self-needs";
+      assert.deepEqual((await call("GET", url, { cookie: me.session })).json.needs, []);
+      assert.equal((await call("GET", url)).status, 401);
+      for (const other of [parent, spec]) {
+        assert.equal((await call("GET", url, { cookie: other.session })).status, 403);
+        assert.equal((await post(url, { needs: ["pace"], consent: true }, { cookie: other.session })).status, 403);
+      }
+      assert.equal((await post(url, { needs: ["pace"] }, { cookie: me.session })).status, 400, "no consent");
+      assert.equal((await post(url, { needs: ["other"], consent: true }, { cookie: me.session })).status, 400, "no free text");
+      assert.equal((await post(url, { needs: ["pace"], consent: true }, { cookie: me.session, origin: "https://evil.example" })).status, 403);
+      assert.equal((await post(url, { needs: ["speech", "pace"], consent: true }, { cookie: me.session })).status, 200);
+      const row = (await db.query("SELECT needs, needs_consent_version, needs_consent_at IS NOT NULL AS consented FROM individual_profiles WHERE user_id = (SELECT id FROM users WHERE email = $1)", [me.email])).rows[0];
+      assert.deepEqual(row, { needs: ["speech", "pace"], needs_consent_version: "2026-12-draft", consented: true });
+      // The database itself refuses notes without a consent.
+      await assert.rejects(db.query("UPDATE individual_profiles SET needs_consent_at = NULL WHERE user_id = (SELECT id FROM users WHERE email = $1)", [me.email]));
+      assert.equal((await call("DELETE", url, { cookie: me.session })).status, 200);
+      assert.equal((await db.query("SELECT 1 FROM individual_profiles WHERE user_id = (SELECT id FROM users WHERE email = $1)", [me.email])).rows.length, 0, "deleted with the consent");
+    });
+
+    test("accessibility settings follow the account; visitors and other origins cannot write them", async () => {
+      const me = await individual();
+      const url = "/api/profile/a11y";
+      assert.deepEqual((await call("GET", url)).json, { ok: true, signedIn: false, prefs: null });
+      const prefs = { text: "xlarge", contrast: "dark", motion: true, links: true };
+      assert.equal((await post(url, prefs)).status, 401);
+      assert.equal((await post(url, prefs, { cookie: me.session, origin: "https://evil.example" })).status, 403);
+      assert.equal((await post(url, { ...prefs, text: "huge" }, { cookie: me.session })).status, 400);
+      assert.equal((await post(url, { ...prefs, extra: "<script>" }, { cookie: me.session })).status, 400);
+      assert.equal((await post(url, prefs, { cookie: me.session })).status, 200);
+      assert.deepEqual((await call("GET", url, { cookie: me.session })).json, { ok: true, signedIn: true, prefs });
+      const other = await register();
+      assert.deepEqual((await call("GET", url, { cookie: other.session })).json.prefs, null, "another account's settings are its own");
     });
   });
 });

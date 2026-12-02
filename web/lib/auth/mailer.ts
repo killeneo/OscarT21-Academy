@@ -1,5 +1,6 @@
 import { siteUrl } from "@/lib/site";
 import { getMessages, type Locale } from "@/lib/i18n";
+import type { NotificationKind } from "@/lib/notifications/kinds";
 import { consoleMailAllowed } from "./mail-policy";
 import { sendSmtp, SmtpError } from "./smtp";
 import { smtpConfig } from "./smtp-message";
@@ -141,7 +142,7 @@ export function sendAccountExistsEmail(to: string, lang: Locale) {
  * E-mail copy of a notification. Says only what happened and links to the page with the details; no names, phones,
  * comments or reasons. The footer says where to switch these letters off.
  */
-export function sendNotificationEmail(to: string, lang: Locale, kind: "request_new" | "request_status" | "verification_decision" | "organization_decision", status: string | null) {
+export function sendNotificationEmail(to: string, lang: Locale, kind: NotificationKind, status: string | null) {
   const m = getMessages(lang);
   const e = m.notifications.email;
   const fill = (tpl: string, vars: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? "");
@@ -150,9 +151,13 @@ export function sendNotificationEmail(to: string, lang: Locale, kind: "request_n
       ? (m.onboarding.statuses[status as keyof typeof m.onboarding.statuses] ?? "")
       : kind === "organization_decision"
         ? (m.organizations.statuses[status as keyof typeof m.organizations.statuses] ?? "")
-        : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? "");
-  const page = kind === "verification_decision" ? "verification" : kind === "organization_decision" ? "organization" : "requests";
-  const link = `${siteUrl}/${lang}/${page}`;
+        : kind === "complaint_decision"
+          ? (m.complaints.statuses[status as keyof typeof m.complaints.statuses] ?? "")
+          : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? "");
+  const page =
+    kind === "verification_decision" ? "verification" : kind === "organization_decision" ? "organization" : kind === "complaint_decision" ? "complaints" : "requests";
+  // Lesson and diary letters lead to the start page, which lists the lessons (no ids in e-mail).
+  const link = kind === "lesson_booked" || kind === "lesson_cancelled" ? `${siteUrl}/${lang}` : kind === "diary_entry" ? `${siteUrl}/${lang}/diary` : `${siteUrl}/${lang}/${page}`;
   const t = e[kind];
   const footer = fill(e.footer, { link: `${siteUrl}/${lang}/settings` });
   return sendMail(to, fill(t.subject, { status: statusText }), `${fill(t.body, { status: statusText, link })}\n\n${footer}`);

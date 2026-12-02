@@ -53,11 +53,51 @@ export function parseService(body: unknown): ServiceInput | null {
 // ---------- Children (module 4) ----------
 
 export const MAX_CHILDREN = 10;
-export type ChildInput = { label: string; birthYear: number; directions: string[] };
+/**
+ * What is important to know about a child: a fixed list of practical, non-diagnostic notes the parent ticks. Free text
+ * and diagnoses are deliberately not possible here. Shown to the parent only.
+ */
+export const CHILD_NEEDS = ["speech", "sensory", "pace", "visual", "adult", "hearing", "vision", "mobility", "attention", "routine", "other"] as const;
+/** Longest "other" note. */
+export const CHILD_NEEDS_OTHER_MAX = 200;
+export type ChildNeed = (typeof CHILD_NEEDS)[number];
+/** What a specialist can work with: the same list without "other" (free text cannot be matched). */
+export const SPECIALIST_NEEDS = CHILD_NEEDS.filter((n) => n !== "other");
 
 /**
- * A child as the parent describes them: an optional short label (not a name), a birth year for an age of 0..18 and up
- * to 10 help directions (category slugs). Nothing else is accepted.
+ * What an individual (ADR 0011) may note about themself: the same fixed, non-diagnostic list as for a specialist (no
+ * "other": no free text about health). Optional, private, and only with its own consent.
+ */
+export const SELF_NEEDS = SPECIALIST_NEEDS;
+
+/**
+ * `{ needs, consent }` of an individual. Ticked notes need `consent: true` (the separate consent to keep them); an
+ * empty list needs none. Null for anything else. Deduplicated, in list order.
+ */
+export function parseSelfNeeds(body: unknown): { needs: string[]; consent: boolean } | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const raw = b.needs;
+  if (!Array.isArray(raw) || raw.length > SELF_NEEDS.length) return null;
+  if (!raw.every((n) => typeof n === "string" && (SELF_NEEDS as readonly string[]).includes(n))) return null;
+  const consent = b.consent === true;
+  if (raw.length > 0 && !consent) return null;
+  return { needs: SELF_NEEDS.filter((n) => raw.includes(n)), consent };
+}
+
+/** `needs` of a specialist: an array of slugs from `SPECIALIST_NEEDS` (absent or non-array = invalid). Deduplicated, in list order. */
+export function parseSpecialistNeeds(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length > SPECIALIST_NEEDS.length) return null;
+  if (!raw.every((n) => typeof n === "string" && (SPECIALIST_NEEDS as readonly string[]).includes(n))) return null;
+  return SPECIALIST_NEEDS.filter((n) => raw.includes(n));
+}
+
+export type ChildInput = { label: string; birthYear: number; directions: string[]; needs: ChildNeed[]; needsOther: string };
+
+/**
+ * A child as the parent describes them: an optional first name (no surname, no diagnosis), a birth year for an age of 0..18 and up
+ * to 10 help directions (category slugs) and ticked notes from the fixed `CHILD_NEEDS` list (absent = none). "other" comes with a one-line
+ * note (`needsOther`, kept only while "other" is ticked and not empty). Nothing else is accepted.
  */
 export function parseChild(body: unknown, isCategory: (slug: string) => boolean, currentYear: number): ChildInput | null {
   if (!body || typeof body !== "object") return null;
@@ -68,7 +108,21 @@ export function parseChild(body: unknown, isCategory: (slug: string) => boolean,
   if (label === null || birthYear === null || !raw || raw.length > 10) return null;
   const directions = [...new Set(raw)];
   if (!directions.every((d) => typeof d === "string" && /^[a-z_]{1,40}$/.test(d) && isCategory(d))) return null;
-  return { label, birthYear, directions: directions as string[] };
+  const rawNeeds = b.needs === undefined ? [] : Array.isArray(b.needs) ? b.needs : null;
+  if (!rawNeeds || rawNeeds.length > CHILD_NEEDS.length) return null;
+  const needs = [...new Set(rawNeeds)];
+  if (!needs.every((n): n is ChildNeed => typeof n === "string" && (CHILD_NEEDS as readonly string[]).includes(n))) return null;
+  const other = line(b.needsOther, 0, CHILD_NEEDS_OTHER_MAX);
+  if (other === null) return null;
+  // "Other" without a note means nothing; a note without "other" is dropped.
+  const keepOther = needs.includes("other") && other !== "";
+  return {
+    label,
+    birthYear,
+    directions: directions as string[],
+    needs: CHILD_NEEDS.filter((n) => (n === "other" ? keepOther : needs.includes(n))),
+    needsOther: keepOther ? other : "",
+  };
 }
 
 export function childAge(birthYear: number, currentYear: number): number {

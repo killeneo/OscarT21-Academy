@@ -1,12 +1,24 @@
 import { localeNames, locales, type Locale, type Messages } from "@/lib/i18n";
 import { buildQuery, SORTS, type SearchFilters } from "@/lib/search/params";
-import type { Category, SearchResult, SpecialistCard } from "@/lib/search/specialists";
+import type { Category, ScheduleChild, SearchResult, SpecialistCard } from "@/lib/search/specialists";
+import { CompareToggle } from "./compare";
 import { AvatarFace, ShieldIcon } from "./icons";
 import { ResponsiveDetails } from "./responsive-details";
 import styles from "./search.module.css";
 
 type M = Messages["search"];
-type Props = { lang: Locale; m: M; filters: SearchFilters; categories: Category[]; result: SearchResult; base?: string };
+type Props = {
+  lang: Locale;
+  m: M;
+  mc: Messages["compare"];
+  filters: SearchFilters;
+  categories: Category[];
+  result: SearchResult;
+  base?: string;
+  /** The viewer's own children for the schedule filter; null when the viewer is not a parent (no filter shown). */
+  kids?: ScheduleChild[] | null;
+  scheduleHref?: string;
+};
 
 const NUMBER_LOCALE: Record<Locale, string> = Object.fromEntries(locales.map((l) => [l, localeNames[l].numbers])) as Record<Locale, string>;
 const TONES = ["gold", "teal", "emerald", "sand"] as const;
@@ -28,7 +40,7 @@ function priceText(c: SpecialistCard, m: M, lang: Locale) {
   return `${text} ${m.currency}`;
 }
 
-function Card({ c, m, lang, back }: { c: SpecialistCard; m: M; lang: Locale; back: string }) {
+function Card({ c, m, mc, lang, back }: { c: SpecialistCard; m: M; mc: Messages["compare"]; lang: Locale; back: string }) {
   const tone = TONES[c.displayName.length % TONES.length];
   const href = `/${lang}/specialists/${c.id}?${new URLSearchParams({ back })}`;
   return (
@@ -80,11 +92,98 @@ function Card({ c, m, lang, back }: { c: SpecialistCard; m: M; lang: Locale; bac
         </p>
       </div>
       {c.isDemo ? <p className={styles.demo}>{m.demo}</p> : null}
+      <CompareToggle m={mc} item={{ id: c.id, name: c.displayName, category: catName(c.categoryName, lang) }} />
     </li>
   );
 }
 
-export function SpecialistSearch({ lang, m, filters, categories, result, base: basePath }: Props) {
+function ScheduleField({ m, kids, selected, scheduleHref }: { m: M; kids: ScheduleChild[]; selected: string[]; scheduleHref?: string }) {
+  if (!kids.some((k) => k.hasSchedule)) {
+    return (
+      <div className={styles.field}>
+        <p className={styles.fieldLabel}>{m.childSchedule}</p>
+        <p className={styles.hint}>
+          {m.childScheduleEmpty} {scheduleHref ? <a href={scheduleHref}>{m.childScheduleLink}</a> : null}
+        </p>
+      </div>
+    );
+  }
+  // One child: a single checkbox. Several: one per child, ticking several keeps specialists that fit any of them.
+  if (kids.length === 1) {
+    const k = kids[0];
+    return (
+      <div className={styles.field}>
+        <div className={styles.check}>
+          <input id="child" type="checkbox" name="child" value={k.id} defaultChecked={selected.includes(k.id)} aria-describedby="child-hint" />
+          <label htmlFor="child">{m.childScheduleOnly}</label>
+        </div>
+        <p id="child-hint" className={styles.hint}>
+          {m.childScheduleHint}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <fieldset className={styles.field} aria-describedby="child-hint">
+      <legend>{m.childSchedule}</legend>
+      {kids.map((k, i) => (
+        <div key={k.id} className={styles.check}>
+          <input
+            id={`child-${i}`}
+            type="checkbox"
+            name="child"
+            value={k.id}
+            disabled={!k.hasSchedule}
+            defaultChecked={k.hasSchedule && selected.includes(k.id)}
+          />
+          <label htmlFor={`child-${i}`}>{k.hasSchedule ? k.label : fill(m.childNoScheduleOption, { label: k.label })}</label>
+        </div>
+      ))}
+      <p id="child-hint" className={styles.hint}>
+        {m.childScheduleHintMany}
+      </p>
+    </fieldset>
+  );
+}
+
+/**
+ * "Take my child's needs into account": shown for children who have listed needs (lib/search/specialists.ts). Only
+ * specialists who ticked every need of a ticked child stay in the list.
+ */
+function NeedsField({ m, kids, selected }: { m: M; kids: ScheduleChild[]; selected: string[] }) {
+  const list = kids.filter((k) => k.hasNeeds);
+  if (list.length === 0) return null;
+  if (list.length === 1) {
+    const k = list[0];
+    return (
+      <div className={styles.field}>
+        <div className={styles.check}>
+          <input id="needs" type="checkbox" name="needs" value={k.id} defaultChecked={selected.includes(k.id)} aria-describedby="needs-hint" />
+          <label htmlFor="needs">{m.childNeedsOnly}</label>
+        </div>
+        <p id="needs-hint" className={styles.hint}>
+          {m.childNeedsHint}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <fieldset className={styles.field} aria-describedby="needs-hint">
+      <legend>{m.childNeeds}</legend>
+      {list.map((k, i) => (
+        <div key={k.id} className={styles.check}>
+          <input id={`needs-${i}`} type="checkbox" name="needs" value={k.id} defaultChecked={selected.includes(k.id)} />
+          <label htmlFor={`needs-${i}`}>{k.label}</label>
+        </div>
+      ))}
+      <p id="needs-hint" className={styles.hint}>
+        {m.childNeedsHint}
+      </p>
+    </fieldset>
+  );
+}
+
+export function SpecialistSearch({ lang, m, mc, filters, categories, result, base: basePath, kids, scheduleHref }: Props) {
   const base = basePath ?? `/${lang}/specialists`;
   const href = (o: Partial<SearchFilters>) => `${base}${buildQuery(filters, { page: 1, ...o })}`;
   const pageHref = (page: number) => `${base}${buildQuery(filters, { page })}`;
@@ -156,6 +255,9 @@ export function SpecialistSearch({ lang, m, filters, categories, result, base: b
               {m.ageHint}
             </p>
           </div>
+
+          {kids ? <ScheduleField m={m} kids={kids} selected={filters.children} scheduleHref={scheduleHref} /> : null}
+          {kids ? <NeedsField m={m} kids={kids} selected={filters.needsChildren} /> : null}
 
           <div className={styles.field}>
             <label htmlFor="city">{m.city}</label>
@@ -265,7 +367,7 @@ export function SpecialistSearch({ lang, m, filters, categories, result, base: b
         ) : (
           <ul className={styles.grid}>
             {result.items.map((c) => (
-              <Card key={c.id} c={c} m={m} lang={lang} back={pageHref(result.page)} />
+              <Card key={c.id} c={c} m={m} mc={mc} lang={lang} back={pageHref(result.page)} />
             ))}
           </ul>
         )}

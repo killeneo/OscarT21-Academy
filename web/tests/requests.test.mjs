@@ -64,5 +64,5 @@ test("the request form accepts a valid body and refuses bad fields", () => {
   assert.equal(parseRequestInput({ ...valid, preferredFormat: "home" }, isCategory), null);
   assert.equal(parseRequestInput({ ...valid, comment: "a".repeat(1001) }, isCategory), null);
   assert.equal(parseRequestInput({ ...valid, comment: "a\u0000b" }, isCategory), null);
-  assert.equal(parseRequestInput({ ...valid, contactTime: "x".repeat(101) }, isCategory), null);
+  assert.equal(parseRequestInput({ ...valid, contactTime: "x".repeat(301) }, isCategory), null);
 });

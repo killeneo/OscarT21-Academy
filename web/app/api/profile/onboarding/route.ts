@@ -1,5 +1,6 @@
 import { db } from "@/lib/auth/db";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
+import { allow } from "@/lib/auth/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
 import { isCity } from "@/lib/geo";
 import { parseOnboarding } from "@/lib/profile/validate";
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
+    if (!(await allow(`onboarding:user:${user.id}`, 120, 3600))) return fail("rate_limited", 429);
 
     const body = await readJson(req);
     if (!body) return fail("invalid_input", 400);
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
     try {
       await client.query("BEGIN");
 
-      if (parsed.role === "parent") {
+      if (parsed.role === "parent" || parsed.role === "individual") {
         await client.query("UPDATE users SET city = $2, updated_at = now() WHERE id = $1", [user.id, parsed.data.city]);
       } else if (parsed.role === "organization") {
         const d = parsed.data;

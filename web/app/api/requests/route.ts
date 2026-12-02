@@ -2,6 +2,7 @@ import { afterResponse } from "@/lib/auth/background";
 import { deliverEmails } from "@/lib/notifications/service";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow, allowPerIp } from "@/lib/auth/rate-limit";
+import { isClient } from "@/lib/auth/roles";
 import { getSessionUser } from "@/lib/auth/session";
 import { categorySlugs, createRequest } from "@/lib/requests/service";
 import { parseRequestInput } from "@/lib/requests/validate";
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "parent") return fail("forbidden", 403);
+    if (!isClient(user.role)) return fail("forbidden", 403);
     if (user.email !== null && !user.emailVerified) return fail("email_unverified", 403);
     if (
       !(await allow(`request:user:${user.id}:h`, 5, 3600)) ||

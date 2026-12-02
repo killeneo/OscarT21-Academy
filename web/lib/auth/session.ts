@@ -2,12 +2,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, SESSION_IDLE_SECONDS, SESSION_TOUCH_SECONDS, SESSION_TTL_SECONDS, isProduction } from "./config";
 import { db } from "./db";
+import type { Role } from "./roles";
 
 export type SessionUser = {
   id: string;
   email: string | null;
   displayName: string;
-  role: "parent" | "specialist" | "organization" | "moderator" | "admin";
+  role: Role;
   emailVerified: boolean;
   onboardingCompleted: boolean;
 };

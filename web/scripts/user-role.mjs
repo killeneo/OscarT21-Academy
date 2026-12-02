@@ -5,7 +5,7 @@
 // role starts with a fresh sign-in.
 import pg from "pg";
 
-const ROLES = ["parent", "specialist", "organization", "moderator", "admin"];
+const ROLES = ["parent", "individual", "specialist", "organization", "moderator", "admin"];
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);

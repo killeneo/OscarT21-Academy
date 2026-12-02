@@ -33,7 +33,9 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Promis
         ? (m.onboarding.statuses[status as keyof typeof m.onboarding.statuses] ?? status)
         : kind === "organization_decision"
           ? (m.organizations.statuses[status as keyof typeof m.organizations.statuses] ?? status)
-          : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? status);
+          : kind === "complaint_decision"
+            ? (m.complaints.statuses[status as keyof typeof m.complaints.statuses] ?? status)
+            : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? status);
 
   return (
     <>
@@ -65,7 +67,7 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Promis
                     <time dateTime={r.createdAt.toISOString()}>{date.format(r.createdAt)}</time>
                   </p>
                   <div className={requests.actions}>
-                    <NotificationLink id={r.id} href={notificationPath(r.kind, lang)} label={t.open} unread={!r.read} />
+                    <NotificationLink id={r.id} href={notificationPath(r.kind, lang, r.entityId)} label={t.open} unread={!r.read} />
                   </div>
                 </li>
               ))}

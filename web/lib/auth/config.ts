@@ -1,12 +1,14 @@
 import { siteUrl } from "@/lib/site";
 
 /** Self-service roles. `moderator` and `admin` are never assignable through public endpoints. */
-export const SELF_ROLES = ["parent", "specialist", "organization"] as const;
+export const SELF_ROLES = ["parent", "individual", "specialist", "organization"] as const;
 export type SelfRole = (typeof SELF_ROLES)[number];
 export const DEFAULT_ROLE: SelfRole = "parent";
 
 /** Version of the personal-data consent text the user agreed to (bump when the policy changes). */
 export const CONSENT_VERSION = "2026-11-draft";
+/** Version of the separate consent an individual gives to keep notes about their needs (ADR 0011). */
+export const SELF_NEEDS_CONSENT_VERSION = "2026-12-draft";
 
 export function isSelfRole(value: unknown): value is SelfRole {
   return typeof value === "string" && (SELF_ROLES as readonly string[]).includes(value);

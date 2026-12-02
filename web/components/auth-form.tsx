@@ -5,8 +5,8 @@ import { useId, useState, type FormEvent } from "react";
 import type { Messages } from "@/lib/i18n";
 import styles from "./auth.module.css";
 
-export type Role = "parent" | "specialist" | "organization";
-const ROLES: Role[] = ["parent", "specialist", "organization"];
+export type Role = "parent" | "individual" | "specialist" | "organization";
+const ROLES: Role[] = ["parent", "individual", "specialist", "organization"];
 
 type Props = {
   mode: "login" | "register";

@@ -2,6 +2,7 @@ import { afterResponse } from "@/lib/auth/background";
 import { deliverEmails } from "@/lib/notifications/service";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
+import { isClient } from "@/lib/auth/roles";
 import { getSessionUser } from "@/lib/auth/session";
 import { applyAction } from "@/lib/requests/service";
 import { isAction } from "@/lib/requests/state";
@@ -17,7 +18,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/requests/[id]/s
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "parent" && user.role !== "specialist") return fail("forbidden", 403);
+    if (!isClient(user.role) && user.role !== "specialist") return fail("forbidden", 403);
     if (!(await allow(`request-status:user:${user.id}`, 60, 3600))) return fail("rate_limited", 429);
 
     const body = await readJson(req);

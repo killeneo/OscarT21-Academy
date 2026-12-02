@@ -143,24 +143,25 @@ a.btnOutline:hover {
 }
 
 /*
- * Phones/tablets (stacked layout): the secondary links are dropped (sign-up and courses stay in the header)
- * and the picture takes whatever height the text leaves, so the first screen stays complete.
+ * Phones/tablets (stacked layout): the hero is as tall as its content, not a full screen. Forcing a full screen made
+ * the picture shrink to fit the height and left an empty band under it. The secondary links are dropped (sign-up and
+ * courses stay in the header); the picture takes the column width, so it is never squeezed.
  */
 @media (max-width: 900px) {
+  .hero {
+    align-content: start;
+    min-height: 0;
+    padding-block: clamp(20px, 4vw, 32px) clamp(28px, 6vw, 48px);
+  }
+
   .hero .heroLinks {
     display: none;
   }
 
   .hero .heroVisual {
-    width: min(100%, 560px, calc(var(--avail) * 0.5));
+    width: min(100%, 520px);
+    margin-top: 4px;
   }
-}
-
-@media (max-width: 900px) and (max-height: 740px) {
-  .hero .heroVisual {
-    width: min(100%, 560px, calc(var(--avail) * 0.36));
-  }
-
 }
 
 /* Marker-style highlight under the key word: emerald on the gold band stays above 3:1 for large text. */
@@ -1517,17 +1518,7 @@ a.btnOutline:hover {
     gap: clamp(8px, 2svh, 20px);
   }
 
-  /* Stacked layout: the picture gets about a third of the available height, the lead is kept short. */
-  .heroVisual {
-    width: min(100%, 560px, calc(var(--avail) * 0.6));
-  }
-
-  .lead {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-  }
+  /* Stacked layout: the whole lead is shown (a sentence cut off with an ellipsis read as broken). */
 
   /* The same facts are listed in the quality section; floating cards would cover the small picture. */
   .badges {

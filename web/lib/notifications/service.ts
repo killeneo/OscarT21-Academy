@@ -34,11 +34,11 @@ export async function deliverEmails(notices: Notice[]): Promise<void> {
   }
 }
 
-export type NotificationRow = { id: string; kind: NotificationKind; status: string | null; read: boolean; createdAt: Date };
+export type NotificationRow = { id: string; kind: NotificationKind; entityId: string | null; status: string | null; read: boolean; createdAt: Date };
 
 export async function listNotifications(userId: string, page: number): Promise<{ rows: NotificationRow[]; total: number }> {
   const { rows } = await db().query<NotificationRow & { total: number }>(
-    `SELECT id, kind, status, read_at IS NOT NULL AS read, created_at AS "createdAt", count(*) OVER ()::int AS total
+    `SELECT id, kind, entity_id AS "entityId", status, read_at IS NOT NULL AS read, created_at AS "createdAt", count(*) OVER ()::int AS total
        FROM notifications WHERE user_id = $1
       ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
     [userId, NOTIFICATIONS_PAGE_SIZE, (page - 1) * NOTIFICATIONS_PAGE_SIZE],
