@@ -725,7 +725,7 @@ export const uz: Messages = {
     sameLanguage: "Xabar allaqaçon sizning tilingizda.",
     translateNotice: "«Tarjima qiliş» tugmasi xabar matnini Yandex Tarjimon xizmatiga yuboradi.",
     menuLabel: "Xabar bilan amallar",
-    menuHint: "Xabar bilan amallar: sichqonchaning óng tugmasi, menyu tugmasi, Shift+F10 yoki tanlangan xabarda Enter; telefonda — uzoq bosiş.",
+    menuHint: "Xabar bilan amallar: sichqonchaning óng tugmasi, menyu tugmasi, Shift+F10 yoki tanlangan xabarda Enter; telefonda — uzoq bosiş. Xabarlar orasida ótish — yuqoriga va pastga strelkalari.",
     errors: {
       invalid_input: "Xabar bóş yoki juda uzun.",
       chat_closed: "Yozişma yopildi: ariza holati ózgardi.",

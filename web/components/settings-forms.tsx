@@ -35,7 +35,7 @@ export function AccountForm({ m, s, displayName }: Common & { displayName: strin
       <ErrorBox m={m} code={error} />
       <div aria-live="polite">
         {saved ? (
-          <p className={styles.notice} role="status">
+          <p className={styles.notice}>
             {s.saved}
           </p>
         ) : null}
@@ -86,7 +86,7 @@ export function PasswordForm({ m, s, email }: Common & { email: string | null })
       <ErrorBox m={m} code={error} />
       <div aria-live="polite">
         {done ? (
-          <p className={styles.notice} role="status">
+          <p className={styles.notice}>
             {s.passwordChanged}
           </p>
         ) : null}

@@ -50,7 +50,7 @@ async function IndexBody({ lang }: { lang: Locale }) {
           <div>
             <p className={cabinet.eyebrow}>{m.cabinet.eyebrow}</p>
             <h1 className={cabinet.hello}>
-              {d.title}
+              {d.title}{" "}
               <span className={styles.betaTag}>{d.betaTag}</span>
             </h1>
             <p className={cabinet.subtitle}>{user.role === "specialist" ? d.subtitleSpecialist : d.subtitleParent}</p>
@@ -110,7 +110,7 @@ async function SeriesBody({ lang, id }: { lang: Locale; id: Promise<string> }) {
         <header className={cabinet.top}>
           <div>
             <p className={cabinet.eyebrow}>
-              {d.title}
+              {d.title}{" "}
               <span className={styles.betaTag}>{d.betaTag}</span>
             </p>
             <h1 className={cabinet.hello}>{label}</h1>

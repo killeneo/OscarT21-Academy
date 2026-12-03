@@ -86,7 +86,7 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
       <p style={{ marginBottom: 12 }}>{f.intro}</p>
       <div aria-live="polite">
         {errorText ? (
-          <p role="alert" className={styles.alert}>
+          <p className={styles.alert}>
             {errorText}
           </p>
         ) : null}

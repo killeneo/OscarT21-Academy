@@ -35,7 +35,7 @@ export function ResendVerification({
   return (
     <div aria-live="polite">
       {state === "done" ? (
-        <p className={styles.notice} role="status">
+        <p className={styles.notice}>
           {doneLabel}
         </p>
       ) : (
@@ -44,7 +44,7 @@ export function ResendVerification({
             {label}
           </button>
           {state === "error" ? (
-            <p className={styles.alert} role="alert" style={{ marginTop: 10 }}>
+            <p className={styles.alert} style={{ marginTop: 10 }}>
               {errorLabel}
             </p>
           ) : null}

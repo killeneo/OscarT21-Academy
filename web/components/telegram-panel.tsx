@@ -63,7 +63,7 @@ export function TelegramPanel({ mode, lang, role, next, botUsername, m, consent 
     <>
       <div aria-live="polite">
         {errorText ? (
-          <p role="alert" className={styles.alert}>
+          <p className={styles.alert}>
             {errorText}
           </p>
         ) : null}

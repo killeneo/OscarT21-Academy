@@ -7,6 +7,7 @@ import { getRequestForUser } from "@/lib/requests/service";
 import { translationEnabled } from "@/lib/translate/provider";
 import { listCategories } from "@/lib/search/specialists";
 import { AppHeader } from "./app-header";
+import { DocumentTitle } from "./document-title";
 import { ArrowIcon } from "./icons";
 import { RequestChat } from "./request-chat";
 import { RequestLessons } from "./request-lessons";
@@ -48,6 +49,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
           </a>
         </nav>
 
+        <DocumentTitle prefix={request.counterpartName} />
         <article className={`${styles.item} ${styles.detail}`} aria-labelledby="request-title">
           <RequestCard it={request} lang={lang} m={m} isSpecialist={isSpecialist} categoryName={categoryName} chat={null} detail />
         </article>

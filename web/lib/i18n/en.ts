@@ -724,7 +724,7 @@ export const en: Messages = {
     sameLanguage: "The message is already in your language.",
     translateNotice: "The Translate button sends the message text to the Yandex Translate service.",
     menuLabel: "Message actions",
-    menuHint: "Message actions: right-click, the menu key, Shift+F10 or Enter on a focused message; on a phone, press and hold.",
+    menuHint: "Message actions: right-click, the menu key, Shift+F10 or Enter on a focused message; on a phone, press and hold. Move between messages with the Up and Down arrows.",
     errors: {
       invalid_input: "The message is empty or too long.",
       chat_closed: "Messaging is closed: the request status has changed.",

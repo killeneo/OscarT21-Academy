@@ -128,7 +128,7 @@ export function LessonBooking({
       <p className={v.hint}>{fill(forSelf ? m.book.introSelf : m.book.intro, { tz: tzName })}</p>
       <div aria-live="polite">
         {errorText ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {errorText}
           </p>
         ) : null}
@@ -254,7 +254,7 @@ export function CancelSeriesButton({ seriesId, m, errors }: { seriesId: string; 
     <div>
       <div aria-live="polite">
         {error ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {errors[error] ?? errors.server_error}
           </p>
         ) : null}

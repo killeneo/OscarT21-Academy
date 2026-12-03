@@ -69,7 +69,7 @@ export function DiaryEntryForm({ m, seriesId, initial, today, onDone }: { m: DM;
       </h3>
       <div aria-live="polite">
         {error ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {error.text}
           </p>
         ) : null}
@@ -150,7 +150,7 @@ export function DiaryEntryTools({ m, seriesId, entry, today, label }: { m: DM; s
     <div>
       <div aria-live="polite">
         {error ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {error}
           </p>
         ) : null}

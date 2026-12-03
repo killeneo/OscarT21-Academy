@@ -123,7 +123,7 @@ export function ComplaintDialog({ t, open, onClose, target, targetId, messageId 
           </div>
           <div aria-live="assertive">
             {errorText ? (
-              <p role="alert" id={`${uid}-error`} className={styles.error}>
+              <p id={`${uid}-error`} className={styles.error}>
                 {errorText}
               </p>
             ) : null}

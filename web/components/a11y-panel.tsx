@@ -65,6 +65,7 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
   const [s, setS] = useState<Settings>(DEFAULTS);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const panelTitle = useRef<HTMLHeadingElement>(null);
   const signedIn = useRef(false);
   const uid = useId();
   const pathname = usePathname();
@@ -206,6 +207,12 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
     markHintSeen();
   }
 
+  // The panel comes before its button in the DOM (it opens above it), so without this the next Tab would leave the
+  // page instead of entering the panel: move focus to the panel's heading when it opens.
+  useEffect(() => {
+    if (open) panelTitle.current?.focus();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onPointer = (e: MouseEvent) => {
@@ -278,9 +285,11 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
       ) : null}
 
       {open ? (
-        <div role="dialog" aria-label={m.title} className={styles.panel} id={`${uid}-panel`}>
+        <div role="dialog" aria-labelledby={`${uid}-title`} className={styles.panel} id={`${uid}-panel`}>
           <div className={styles.head}>
-            <h2 className={styles.title}>{m.title}</h2>
+            <h2 ref={panelTitle} id={`${uid}-title`} tabIndex={-1} className={styles.title}>
+              {m.title}
+            </h2>
             <button type="button" className={styles.close} onClick={() => { setOpen(false); button.current?.focus(); }}>
               {m.close}
             </button>

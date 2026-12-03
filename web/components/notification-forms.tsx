@@ -34,12 +34,12 @@ export function MarkAllRead({ m, hasUnread }: { m: M; hasUnread: boolean }) {
     <div className={styles.actions}>
       <div aria-live="polite">
         {err ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {err}
           </p>
         ) : null}
         {done ? (
-          <p role="status" className={v.ok}>
+          <p className={v.ok}>
             {m.markedAll}
           </p>
         ) : null}
@@ -91,12 +91,12 @@ export function NotificationSettingsForm({ m, notifyEmail, locale, locales }: { 
     <form className={v.upload} onSubmit={onSubmit}>
       <div aria-live="polite">
         {err ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {err}
           </p>
         ) : null}
         {saved ? (
-          <p role="status" className={v.ok}>
+          <p className={v.ok}>
             {m.settings.saved}
           </p>
         ) : null}

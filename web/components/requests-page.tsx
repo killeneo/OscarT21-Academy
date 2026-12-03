@@ -185,7 +185,11 @@ export function RequestCard({ it, lang, m, isSpecialist, categoryName, chat, det
       )}
       {chat && !detail ? (
         <p className={styles.chatLink}>
-          <a href={`/${lang}/requests/${it.id}#chat`} aria-label={chat.unread > 0 ? m.chat.openChatUnread.replace("{n}", String(chat.unread)) : undefined}>
+          {/* The name keeps the links apart in a screen reader's list of links: every card has one. */}
+          <a
+            href={`/${lang}/requests/${it.id}#chat`}
+            aria-label={`${chat.unread > 0 ? m.chat.openChatUnread.replace("{n}", String(chat.unread)) : m.chat.openChat} — ${it.counterpartName}`}
+          >
             {m.chat.openChat}
             {chat.unread > 0 ? (
               <span className={styles.unread} aria-hidden="true">

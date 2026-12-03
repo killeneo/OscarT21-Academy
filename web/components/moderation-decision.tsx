@@ -63,12 +63,12 @@ export function ModerationDecision({ profileId, actions, m, endpoint = "/api/mod
     <div className={v.upload}>
       <div aria-live="polite">
         {errorText ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {errorText}
           </p>
         ) : null}
         {done ? (
-          <p role="status" className={v.ok}>
+          <p className={v.ok}>
             {m.done}
           </p>
         ) : null}

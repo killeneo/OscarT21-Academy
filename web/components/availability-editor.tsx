@@ -266,12 +266,12 @@ export function AvailabilityEditor({
       </div>
       <div aria-live="polite">
         {error ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {m.errorSummary} {error}
           </p>
         ) : null}
         {serverText ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {serverText}
           </p>
         ) : null}

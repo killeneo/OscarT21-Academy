@@ -124,12 +124,12 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
     <>
       <div aria-live="polite">
         {errorText ? (
-          <p role="alert" className={styles.alert}>
+          <p className={styles.alert}>
             {errorText}
           </p>
         ) : null}
         {saved ? (
-          <p className={styles.notice} role="status">
+          <p className={styles.notice}>
             {m.saved}
           </p>
         ) : null}

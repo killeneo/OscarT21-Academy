@@ -65,16 +65,17 @@ export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) 
   }
 
   const err = errorText(m, error);
+  const fileError = error === "file_required" || error === "file_too_large" || error === "unsupported_file";
   return (
     <form className={v.upload} onSubmit={onSubmit} noValidate>
       <div aria-live="polite">
         {err ? (
-          <p role="alert" className={styles.error}>
+          <p id={`${uid}-error`} className={styles.error}>
             {err}
           </p>
         ) : null}
         {done ? (
-          <p role="status" className={v.ok}>
+          <p className={v.ok}>
             {m.uploaded}
           </p>
         ) : null}
@@ -98,8 +99,8 @@ export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) 
           type="file"
           accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
           className={v.input}
-          aria-describedby={`${uid}-hint`}
-          aria-invalid={error === "file_required" || error === "file_too_large" || error === "unsupported_file" ? true : undefined}
+          aria-describedby={fileError ? `${uid}-error ${uid}-hint` : `${uid}-hint`}
+          aria-invalid={fileError ? true : undefined}
         />
         <p id={`${uid}-hint`} className={v.hint}>
           {fill(m.fileHint, { max: maxDocuments })}
@@ -174,12 +175,12 @@ export function SubmitReview({ m, disabled, describedBy }: { m: M; disabled: boo
     <div className={styles.actions}>
       <div aria-live="polite">
         {err ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {err}
           </p>
         ) : null}
         {done ? (
-          <p role="status" className={v.ok}>
+          <p className={v.ok}>
             {m.submitted}
           </p>
         ) : null}

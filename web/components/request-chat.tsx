@@ -86,10 +86,24 @@ type ItemProps = {
   menuHintId?: string;
   /** Label of the "report" menu item (from the complaints dictionary). */
   reportLabel?: string;
+  /**
+   * Roving tab stop: the list is one Tab stop and the arrows move between messages. When set, only the message marked
+   * as the tab stop is reachable with Tab; without it (the staff view) every message with a menu is.
+   */
+  roving?: { tabStop: boolean; onFocus: () => void; onMove: (key: "ArrowUp" | "ArrowDown" | "Home" | "End") => void };
 };
 
+/** Whether a message has any action in its menu (the same rules ChatItem uses to build the menu). */
+export function messageHasMenu(m: ChatMessage, o: { viewer: ChatSide | null; canWrite: boolean; editing: boolean; translate: boolean; report: boolean }): boolean {
+  if (o.viewer === null || m.deleted || o.editing) return false;
+  const mine = m.side === o.viewer;
+  if (o.canWrite) return true; // "reply" is always there
+  if (o.translate && !mine && m.body !== "") return true;
+  return !mine && m.side !== null && o.report;
+}
+
 /** One message. Also used by the moderator's read-only view (without the action buttons). */
-export function ChatItem({ m, t, labels, requestId, viewer, canWrite, editing, busy, onReply, onEdit, onSave, onDelete, onTranslate, onReport, menuHintId, reportLabel }: ItemProps) {
+export function ChatItem({ m, t, labels, requestId, viewer, canWrite, editing, busy, onReply, onEdit, onSave, onDelete, onTranslate, onReport, menuHintId, reportLabel, roving }: ItemProps) {
   const uid = useId();
   const mine = viewer !== null && m.side === viewer;
   const date = new Intl.DateTimeFormat(labels.locale, { dateStyle: "short", timeStyle: "short" });
@@ -151,9 +165,12 @@ export function ChatItem({ m, t, labels, requestId, viewer, canWrite, editing, b
     <li
       ref={itemRef}
       id={`msg-${m.id}`}
-      tabIndex={hasMenu ? 0 : -1}
+      tabIndex={hasMenu && (roving ? roving.tabStop : true) ? 0 : -1}
       aria-describedby={hasMenu && menuHintId ? menuHintId : undefined}
       className={`${styles.item} ${mine ? styles.mine : ""}`}
+      onFocus={(e) => {
+        if (e.target === e.currentTarget) roving?.onFocus();
+      }}
       onContextMenu={(e) => {
         if (!hasMenu || (e.target as HTMLElement).closest("textarea, input, a")) return;
         e.preventDefault();
@@ -161,6 +178,11 @@ export function ChatItem({ m, t, labels, requestId, viewer, canWrite, editing, b
       }}
       onKeyDown={(e) => {
         if (!hasMenu || e.target !== e.currentTarget) return;
+        if (roving && (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Home" || e.key === "End")) {
+          e.preventDefault();
+          roving.onMove(e.key);
+          return;
+        }
         if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey) || e.key === "Enter") {
           e.preventDefault();
           openAtItem();
@@ -322,6 +344,8 @@ export function RequestChat({ requestId, viewer, counterpartName, locale, initia
   const [files, setFiles] = useState<ChatAttachment[]>([]);
   const [uploading, setUploading] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Roving tab stop over the messages that have a menu: the last focused one, else the newest.
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -518,6 +542,21 @@ export function RequestChat({ requestId, viewer, counterpartName, locale, initia
     if (e.key === "Escape" && replyTo) setReplyTo(null);
   }
 
+  const menuIds = messages
+    .filter((m) =>
+      messageHasMenu(m, { viewer, canWrite: state.canWrite, editing: editingId === m.id, translate: translationEnabled, report: Boolean(complaintT) }),
+    )
+    .map((m) => m.id);
+  const tabStopId = activeId && menuIds.includes(activeId) ? activeId : (menuIds.at(-1) ?? null);
+  function moveFocus(from: string, key: "ArrowUp" | "ArrowDown" | "Home" | "End") {
+    const i = menuIds.indexOf(from);
+    const next = key === "Home" ? 0 : key === "End" ? menuIds.length - 1 : key === "ArrowUp" ? Math.max(0, i - 1) : Math.min(menuIds.length - 1, i + 1);
+    const id = menuIds[next];
+    if (!id) return;
+    setActiveId(id);
+    document.getElementById(`msg-${id}`)?.focus();
+  }
+
   const left = MESSAGE_MAX - chars(draft);
   const closedText = state.status === "accepted" || state.status === "awaiting_payment" || state.status === "paid" ? t.unavailable : t.closed;
 
@@ -573,6 +612,7 @@ export function RequestChat({ requestId, viewer, counterpartName, locale, initia
               onReport={complaintT ? (msg) => setReport(msg) : undefined}
               reportLabel={complaintT?.reportMessage}
               menuHintId={`${uid}-menu-hint`}
+              roving={{ tabStop: m.id === tabStopId, onFocus: () => setActiveId(m.id), onMove: (key) => moveFocus(m.id, key) }}
             />
           ))}
         </ol>
@@ -580,7 +620,7 @@ export function RequestChat({ requestId, viewer, counterpartName, locale, initia
 
       <div aria-live="assertive">
         {error ? (
-          <p role="alert" className={styles.error} id={`${uid}-error`}>
+          <p className={styles.error} id={`${uid}-error`}>
             {errorText(t, error)}
           </p>
         ) : null}

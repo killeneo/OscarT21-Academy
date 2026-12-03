@@ -10,6 +10,7 @@ import { isFavorite, listServices, recordView } from "@/lib/cabinet/service";
 import { AppHeader } from "./app-header";
 import { FavoriteButton } from "./cabinet-forms";
 import { ComplaintButton } from "./complaint-dialog";
+import { DocumentTitle } from "./document-title";
 import { ArrowIcon, AvatarFace, ShieldIcon } from "./icons";
 import { RequestForm } from "./request-form";
 import { SpecialistSchedule } from "./specialist-schedule";
@@ -92,6 +93,7 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
           <AvatarFace tone={tone} className={styles.avatar} />
           <div className={styles.heroText}>
             <h1 className={styles.name}>{p.displayName}</h1>
+            <DocumentTitle prefix={p.displayName} />
             <p className={styles.category}>{p.categoryName[lang] ?? p.categoryName.ru}</p>
             <div className={styles.badges}>
               <p className={p.verified ? search.badgeOk : search.badgeWait}>

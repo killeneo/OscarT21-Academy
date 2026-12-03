@@ -35,7 +35,7 @@ export function ErrorBox({ m, code }: { m: Messages["auth"]; code: string | null
   return (
     <div aria-live="polite">
       {text ? (
-        <p role="alert" className={styles.alert}>
+        <p className={styles.alert}>
           {text}
         </p>
       ) : null}

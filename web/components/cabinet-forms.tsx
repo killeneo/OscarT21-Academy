@@ -29,12 +29,12 @@ function Feedback({ error, done, errors }: { error: string | null; done: string 
   return (
     <div aria-live="polite">
       {e ? (
-        <p role="alert" className={styles.error}>
+        <p className={styles.error}>
           {e}
         </p>
       ) : null}
       {done ? (
-        <p role="status" className={v.ok}>
+        <p className={v.ok}>
           {done}
         </p>
       ) : null}

@@ -725,7 +725,7 @@ export const kaa: Messages = {
     sameLanguage: "Xabar áldeqashan sizdiń tilińizde.",
     translateNotice: "«Awdarıw» túymesi xabar tekstin Yandex Awdarmashı xızmetine jiberedi.",
     menuLabel: "Xabar menen ámeller",
-    menuHint: "Xabar menen ámeller: tıshqannıń oń túymesi, menyu túymesi, Shift+F10 yamasa tańlanǵan xabarda Enter; telefonda — uzaq basıw.",
+    menuHint: "Xabar menen ámeller: tıshqannıń oń túymesi, menyu túymesi, Shift+F10 yamasa tańlanǵan xabarda Enter; telefonda — uzaq basıw. Xabarlar arasında ótiw — joqarıǵa hám tómenge strelkaları.",
     errors: {
       invalid_input: "Xabar bos yamasa júdá uzın.",
       chat_closed: "Jazısıw jabıldı: arza jaǵdayı ózgerdi.",

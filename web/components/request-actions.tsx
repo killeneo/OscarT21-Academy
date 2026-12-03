@@ -35,7 +35,7 @@ export function RequestActions({ requestId, actions, m }: Props) {
     <div className={styles.actions}>
       <div aria-live="polite">
         {errorText ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {errorText}
           </p>
         ) : null}

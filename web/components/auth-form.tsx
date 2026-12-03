@@ -122,7 +122,7 @@ export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, in
     <>
       <div aria-live="polite" id={`${uid}-error`}>
         {errorText ? (
-          <p role="alert" className={styles.alert}>
+          <p className={styles.alert}>
             {errorText}
           </p>
         ) : null}

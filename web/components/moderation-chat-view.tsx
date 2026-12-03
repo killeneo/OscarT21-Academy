@@ -75,7 +75,7 @@ export function ModerationChatView({ requestId, locale, t, statuses, initialReas
         />
         <div aria-live="assertive">
           {errorText ? (
-            <p role="alert" id={`${uid}-error`} className={styles.error}>
+            <p id={`${uid}-error`} className={styles.error}>
               {errorText}
             </p>
           ) : null}
