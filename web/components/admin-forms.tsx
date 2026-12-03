@@ -90,6 +90,70 @@ export function UserStatusAction({ m, userId, status, userName }: { m: M; userId
   );
 }
 
+
+/** Erases a suspended account for good: a required reason and an explicit confirmation. The server re-checks every rule. */
+export function EraseAccountAction({ m, userId, userName, listHref }: { m: M; userId: string; userName: string; listHref: string }) {
+  const router = useRouter();
+  const uid = useId();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(reason: string) {
+    if (reason.trim() === "") {
+      setError("reason_required");
+      document.getElementById(`${uid}-reason`)?.focus();
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const res = await postAdmin(`/api/admin/users/${encodeURIComponent(userId)}/erase`, { reason });
+    setPending(false);
+    if (res.ok) router.push(listHref);
+    else setError(res.code);
+  }
+
+  const err = errorText(m, error);
+  return (
+    <div className={styles.actions}>
+      <div aria-live="polite">
+        {err ? (
+          <p role="alert" className={styles.error}>
+            {err}
+          </p>
+        ) : null}
+      </div>
+      {open ? (
+        <form
+          className={styles.declineForm}
+          onSubmit={(e: FormEvent<HTMLFormElement>) => {
+            e.preventDefault();
+            void run(String(new FormData(e.currentTarget).get("reason") ?? ""));
+          }}
+        >
+          <p id={`${uid}-hint`} className={v.hint}>
+            {m.users.eraseHint}
+          </p>
+          <label htmlFor={`${uid}-reason`}>{m.users.eraseReasonLabel}</label>
+          <textarea id={`${uid}-reason`} name="reason" rows={3} maxLength={500} className={styles.textarea} aria-describedby={`${uid}-hint`} aria-invalid={error === "reason_required" ? true : undefined} />
+          <div className={styles.buttons}>
+            <button type="submit" className={styles.danger} disabled={pending}>
+              {m.users.confirmErase}
+            </button>
+            <button type="button" className={styles.secondary} disabled={pending} onClick={() => setOpen(false)}>
+              {m.users.cancel}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className={styles.danger} onClick={() => setOpen(true)} aria-label={`${m.users.erase}: ${userName}`}>
+          {m.users.erase}
+        </button>
+      )}
+    </div>
+  );
+}
+
 type Locales = { code: string; label: string }[];
 
 /** Create (no `slug` given) or edit one category. */

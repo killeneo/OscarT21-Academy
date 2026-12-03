@@ -180,3 +180,16 @@ JavaScript, 11 MB PDF) are rejected; stored XSS probes found nothing. Full suite
   audit entry without personal data. Retention periods need the legal review already listed in the ADRs.
 - **Retest:** create a specialist with a profile, a request, a chat attachment and a verification document, run the
   procedure, assert no row and no file remains and the catalog no longer lists the profile.
+
+**SA-08 status: fixed (admin procedure) on 2026-12-03.** `web/lib/admin/erase.ts` and
+`POST /api/admin/users/{id}/erase` (administrators only, same-origin, rate limited). Rules: the account must be
+suspended first, a reason is required, never one's own account or an administrator's. In one transaction it deletes
+the owned specialist profile explicitly (the foreign key would only null the owner and leave it public), then the
+account, which cascades sessions, notifications, children, requests sent and received with their chats, lessons,
+diary entries and the organization; stored qualification documents and chat files are removed after the commit
+(`filesNotRemoved` is returned if a file could not be removed). The audit log keeps `user.erased` with the reason,
+role and file count only. Complaints keep a "deleted account" marker so moderation decisions stay traceable.
+Button on the admin user card (shown for suspended accounts), strings in all five locales, two black-box tests
+(rules and audit; chat files removed from disk). Still open: a self-service "delete my account" flow, orphan
+files from before this change, and the retention periods and scope, which need the legal review (a request's other
+party loses that request and its chat too).

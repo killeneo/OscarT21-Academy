@@ -1183,6 +1183,42 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal((await setStatus(await userId(other.email), { action: "delete" }, admin.session)).status, 400);
     });
 
+    test("account erasure: administrators only, suspended accounts only, reason required; profile and data go, the audit entry stays without personal data", async () => {
+      const erase = (id, body, cookie, origin) => post(`/api/admin/users/${id}/erase`, body, { cookie, origin });
+      const spec = await publishedSpecialist();
+      const id = await userId(spec.email);
+      const admin = await withRole("admin");
+      const otherAdmin = await withRole("admin");
+
+      for (const role of ["parent", "specialist", "moderator"]) {
+        const r = await withRole(role);
+        assert.equal((await erase(id, { reason: "x" }, r.session)).status, 404, role);
+      }
+      assert.equal((await erase(id, { reason: "x" })).status, 401);
+      assert.equal((await erase(id, { reason: "x" }, admin.session, "https://evil.example")).status, 403);
+      assert.equal((await erase(id, { reason: "x" }, admin.session)).status, 409, "an active account must be suspended first");
+      assert.equal((await erase(await userId(admin.email), { reason: "x" }, admin.session)).status, 403, "not oneself");
+      assert.equal((await erase(await userId(otherAdmin.email), { reason: "x" }, admin.session)).status, 403, "not another administrator");
+      assert.equal((await erase("not-a-uuid", { reason: "x" }, admin.session)).status, 404);
+
+      assert.equal((await setStatus(id, { action: "suspend", reason: "request of the person" }, admin.session)).status, 200);
+      assert.equal((await erase(id, { reason: "  " }, admin.session)).json?.error?.code, "reason_required");
+      assert.equal((await db.query("SELECT 1 FROM users WHERE id = $1", [id])).rowCount, 1, "nothing happened without a reason");
+
+      const done = await erase(id, { reason: "Deletion requested by the person" }, admin.session);
+      assert.equal(done.status, 200, done.text);
+      assert.equal((await db.query("SELECT 1 FROM users WHERE id = $1", [id])).rowCount, 0);
+      assert.equal((await db.query("SELECT 1 FROM specialist_profiles WHERE id = $1", [spec.profileId])).rowCount, 0, "the public profile is gone, not left ownerless");
+      assert.equal((await post("/api/auth/login", { email: spec.email, password: PASSWORD })).status, 401);
+      assert.equal((await erase(id, { reason: "again" }, admin.session)).status, 404);
+
+      const audit = await db.query("SELECT action, actor_user_id, details FROM audit_events WHERE target_user_id = $1 AND action = 'user.erased'", [id]);
+      assert.equal(audit.rowCount, 1);
+      assert.equal(audit.rows[0].actor_user_id, await userId(admin.email));
+      assert.deepEqual(audit.rows[0].details, { reason: "Deletion requested by the person", role: "specialist", files: 0 });
+      assert.ok(!JSON.stringify(audit.rows[0]).includes(spec.email), "no e-mail address in the log");
+    });
+
     test("categories: created and hidden by administrators; a hidden one is not offered anew but stays on profiles", async () => {
       const admin = await withRole("admin");
       const slug = `sectest_${letters()}`;
@@ -1522,6 +1558,36 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       const stored = (await db.query("SELECT id::text FROM request_messages WHERE request_id = $1", [id])).rows.map((r) => r.id);
       assert.equal(stored.length, 24);
       assert.deepEqual(stored.filter((m) => !seen.has(m)), [], "every stored message reached the poller");
+    });
+
+    test("erasing an account removes its requests, chats and stored chat files", async () => {
+      const { spec, parent, id } = await conversation();
+      const up = await uploadFile(id, parent.session, png());
+      assert.equal(up.status, 201, up.text);
+      const fileId = up.json.attachment.id;
+      assert.equal((await send(id, parent.session, { body: "with a file", attachmentIds: [fileId] })).status, 201);
+      const { access } = await import("node:fs/promises");
+      const { join } = await import("node:path");
+      const { fileURLToPath } = await import("node:url");
+      const root = process.env.DOCUMENT_STORAGE_DIR?.trim() || fileURLToPath(new URL("../.data/documents/", import.meta.url));
+      const exists = (p) => access(p).then(() => true, () => false);
+      assert.equal(await exists(join(root, "chat", fileId)), true, "the file is stored");
+
+      const admin = await staff("admin");
+      const parentId = (await db.query("SELECT id FROM users WHERE email = $1", [parent.email])).rows[0].id;
+      assert.equal((await post(`/api/admin/users/${parentId}/status`, { action: "suspend", reason: "erasure" }, { cookie: admin.session })).status, 200);
+      const done = await post(`/api/admin/users/${parentId}/erase`, { reason: "erasure" }, { cookie: admin.session });
+      assert.equal(done.status, 200, done.text);
+      assert.equal(done.json.files, 1);
+      assert.equal(done.json.filesNotRemoved, 0);
+
+      assert.equal(await exists(join(root, "chat", fileId)), false, "the stored file is gone");
+      for (const table of ["service_requests", "request_messages", "request_message_attachments"]) {
+        const col = table === "service_requests" ? "id" : "request_id";
+        assert.equal((await db.query(`SELECT 1 FROM ${table} WHERE ${col} = $1`, [id])).rowCount, 0, table);
+      }
+      assert.equal((await poll(id, spec.session)).status, 404, "the other side no longer sees the chat");
+      assert.equal((await db.query("SELECT 1 FROM specialist_profiles WHERE id = $1", [spec.profileId])).rowCount, 1, "the specialist's own profile is untouched");
     });
 
     test("parallel uploads cannot exceed the number of files waiting to be sent", async () => {

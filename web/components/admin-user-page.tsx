@@ -4,6 +4,7 @@ import { getUserCard } from "@/lib/admin/user-card";
 import { complaintsAboutUser, type StaffComplaintRow } from "@/lib/complaints/service";
 import { getMessages, localeNames, type Locale, type Messages } from "@/lib/i18n";
 import { adminOnly, Frame } from "./admin-pages";
+import { EraseAccountAction } from "./admin-forms";
 import { ArrowIcon } from "./icons";
 import cabinet from "./cabinet.module.css";
 import styles from "./complaints.module.css";
@@ -79,6 +80,9 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
           <dt>{c.locale}</dt>
           <dd>{card.locale ?? "ru"}</dd>
         </dl>
+        {card.status === "suspended" && card.role !== "admin" && card.id !== admin.id ? (
+          <EraseAccountAction m={t} userId={card.id} userName={card.displayName || card.email || ""} listHref={`/${lang}/admin/users`} />
+        ) : null}
       </section>
 
       {card.parent ? (
