@@ -83,3 +83,93 @@ export function parseNumber(raw: string, numbers: readonly string[], fillers: re
   const i = numbers.findIndex((alts) => alts.split("|").some((a) => norm(a) === rest));
   return i === -1 ? null : i + 1;
 }
+
+// ---- English spelling for e-mail and password fields ----
+
+/** Phrases that act on the field instead of being typed (English, since these fields are dictated in English). */
+export type SpellCommand = "delete" | "clear" | "next" | "done" | "stop";
+const SPELL_COMMANDS: Record<SpellCommand, readonly string[]> = {
+  delete: ["delete", "backspace", "erase", "remove", "delete last", "undo"],
+  clear: ["clear", "clear all", "clear field", "delete all", "erase all"],
+  next: ["next", "next field", "tab"],
+  done: ["done", "finish", "finished", "enter"],
+  stop: ["stop", "stop listening", "voice off"],
+};
+
+export function matchSpellCommand(raw: string): SpellCommand | null {
+  const t = norm(raw);
+  for (const [cmd, list] of Object.entries(SPELL_COMMANDS) as [SpellCommand, readonly string[]][]) {
+    if (list.includes(t)) return cmd;
+  }
+  return null;
+}
+
+const DIGITS: Record<string, string> = {
+  zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+};
+/** Spoken symbol names, longest first so "at sign" wins over "at". */
+const SYMBOLS: readonly [string, string][] = [
+  ["exclamation mark", "!"], ["exclamation point", "!"], ["question mark", "?"], ["full stop", "."], ["at sign", "@"],
+  ["at", "@"], ["dot", "."], ["period", "."], ["point", "."], ["underscore", "_"], ["dash", "-"], ["hyphen", "-"],
+  ["minus", "-"], ["plus", "+"], ["exclamation", "!"], ["hash", "#"], ["hashtag", "#"], ["pound", "#"], ["dollar", "$"],
+  ["percent", "%"], ["ampersand", "&"], ["star", "*"], ["asterisk", "*"], ["equals", "="], ["slash", "/"], ["space", " "],
+];
+const CAPS = new Set(["capital", "uppercase", "upper", "cap", "big"]);
+const REPEAT: Record<string, number> = { double: 2, triple: 3 };
+const EMAIL_CHARS = /[^a-z0-9@._+-]/g;
+const PASSWORD_CHARS = /[^a-z0-9@._+\-!?#$%&*=/]/g;
+
+/**
+ * Turns spelled English speech into the characters of an e-mail address or password:
+ * "john dot smith at gmail dot com" → "john.smith@gmail.com", "capital a b one two" → "Ab12".
+ * Letters are lower case unless preceded by "capital"; "double o" → "oo". Spaces between words are dropped
+ * (say "space" for a space in a password; e-mail addresses never contain one).
+ */
+export function spokenToText(raw: string, kind: "email" | "password"): string {
+  const words = raw.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const allowed = kind === "email" ? EMAIL_CHARS : PASSWORD_CHARS;
+  let out = "";
+  let caps = false;
+  let times = 1;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (CAPS.has(w) && i + 1 < words.length) {
+      caps = true;
+      continue;
+    }
+    if (REPEAT[w] && i + 1 < words.length) {
+      times = REPEAT[w];
+      continue;
+    }
+    let piece: string | null = null;
+    const sym = SYMBOLS.find(([name]) => {
+      const parts = name.split(" ");
+      return parts.every((p, k) => words[i + k] === p);
+    });
+    if (sym) {
+      piece = sym[1] === " " && kind === "email" ? "" : sym[1];
+      i += sym[0].split(" ").length - 1;
+    } else if (DIGITS[w]) {
+      piece = DIGITS[w];
+    } else {
+      piece = w.replace(allowed, "");
+    }
+    if (caps) piece = piece.charAt(0).toUpperCase() + piece.slice(1);
+    out += piece.repeat(times);
+    caps = false;
+    times = 1;
+  }
+  return out;
+}
+
+/** Modes a ?hands= link may switch on. Unknown words are ignored; a link never switches anything off. */
+export type HandsLinkPatch = Partial<{ voice: true; dwell: true; ctrl: true; large: true }>;
+const HANDS_LINK_MODES = ["voice", "dwell", "ctrl", "large"] as const;
+
+/** "voice,dwell" → { voice: true, dwell: true }. Accepts commas, spaces or "+" between words, any case. */
+export function parseHandsParam(raw: string): HandsLinkPatch {
+  const words = new Set(raw.toLowerCase().split(/[\s,+]+/).filter(Boolean));
+  const patch: HandsLinkPatch = {};
+  for (const mode of HANDS_LINK_MODES) if (words.has(mode)) patch[mode] = true;
+  return patch;
+}

@@ -72,3 +72,35 @@ test("read and close are list commands", () => {
   assert.equal(matchAction("Прочитай", C), "read");
   assert.equal(matchAction("закрой", C), "close");
 });
+
+test("spelled e-mail addresses", async () => {
+  const { spokenToText } = await import("../lib/voice-commands.ts");
+  assert.equal(spokenToText("John dot Smith at gmail dot com", "email"), "john.smith@gmail.com");
+  assert.equal(spokenToText("a b c underscore one two at sign mail dot ru", "email"), "abc_12@mail.ru");
+  assert.equal(spokenToText("test@example.com", "email"), "test@example.com");
+  assert.equal(spokenToText("double o seven", "email"), "oo7");
+  assert.equal(spokenToText("space", "email"), "");
+});
+
+test("spelled passwords keep case and symbols only when asked", async () => {
+  const { spokenToText } = await import("../lib/voice-commands.ts");
+  assert.equal(spokenToText("Capital a b c one two three exclamation mark", "password"), "Abc123!");
+  assert.equal(spokenToText("Hello", "password"), "hello");
+  assert.equal(spokenToText("x space y", "password"), "x y");
+  assert.equal(spokenToText("capital", "password"), "capital");
+});
+
+test("field commands are whole phrases", async () => {
+  const { matchSpellCommand } = await import("../lib/voice-commands.ts");
+  assert.equal(matchSpellCommand("Delete."), "delete");
+  assert.equal(matchSpellCommand("next field"), "next");
+  assert.equal(matchSpellCommand("delete this"), null);
+});
+
+test("parseHandsParam switches on only known modes", async () => {
+  const { parseHandsParam } = await import("../lib/voice-commands.ts");
+  assert.deepEqual(parseHandsParam("voice"), { voice: true });
+  assert.deepEqual(parseHandsParam("Voice, DWELL+ctrl large"), { voice: true, dwell: true, ctrl: true, large: true });
+  assert.deepEqual(parseHandsParam(""), {});
+  assert.deepEqual(parseHandsParam("off,admin,__proto__"), {});
+});

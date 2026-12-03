@@ -1,8 +1,17 @@
 "use client";
 
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Messages } from "@/lib/i18n";
-import { matchAction, norm, parseNumber, pickTarget, stripClickVerb } from "@/lib/voice-commands";
+import {
+  matchAction,
+  matchSpellCommand,
+  norm,
+  parseHandsParam,
+  parseNumber,
+  pickTarget,
+  spokenToText,
+  stripClickVerb,
+} from "@/lib/voice-commands";
 import styles from "./a11y-panel.module.css";
 
 /**
@@ -54,6 +63,25 @@ function loadOnce() {
   }
   applyAttr(state);
   emit();
+  fromLink();
+}
+
+/**
+ * A bookmark such as /ru?hands=voice,dwell turns those modes on, so a helper can set it up once for someone who
+ * cannot reach the settings at all. Only switches modes on; the parameter is then removed from the address.
+ */
+function fromLink() {
+  try {
+    const url = new URL(window.location.href);
+    const raw = url.searchParams.get("hands");
+    if (raw === null) return;
+    const patch = parseHandsParam(raw);
+    url.searchParams.delete("hands");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    if (Object.keys(patch).length) setHands(patch);
+  } catch {
+    // A malformed address or blocked history: nothing to switch on.
+  }
 }
 
 function setHands(patch: Partial<Hands>) {
@@ -186,6 +214,10 @@ const POINTABLE =
 const TEXT_INPUT =
   'input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="hidden"]),textarea,select';
 
+/** Controls that answer hover-to-click even while the mode is off, and how long the pointer must rest on them. */
+const ALWAYS_DWELL = "[data-dwell-always]";
+const ALWAYS_DWELL_MS = 2000;
+
 /** Controls the single-key Ctrl mode can step through, in page order. */
 const STEPPABLE =
   'a[href],button,summary,[role="button"],[role="tab"],input:not([type="hidden"]),select,textarea,[tabindex]:not([tabindex="-1"])';
@@ -233,13 +265,71 @@ type Recognition = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  /** On-device recognition (newer Chrome): the audio never leaves the device. */
+  processLocally?: boolean;
   start(): void;
   abort(): void;
   onresult: ((e: { resultIndex?: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
 };
-type RecognitionCtor = new () => Recognition;
+type LocalOptions = { langs: string[]; processLocally: true };
+type RecognitionCtor = (new () => Recognition) & {
+  available?: (o: LocalOptions) => Promise<string>;
+  install?: (o: LocalOptions) => Promise<boolean>;
+};
+
+function recognitionCtor(): RecognitionCtor | undefined {
+  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+}
+
+// ---- e-mail and password fields are spelled in English ----
+const SPELL_LANG = "en-US";
+type SpellKind = "email" | "password";
+type VoiceMode = "ui" | SpellKind;
+
+function spellKind(el: Element | null): SpellKind | null {
+  if (!(el instanceof HTMLInputElement) || el.readOnly || el.disabled) return null;
+  // A shown password (type="text") is still a password: its autocomplete token says so.
+  if (el.type === "password" || /password/.test(el.autocomplete)) return "password";
+  if (el.type === "email" || /\bemail\b/.test(el.autocomplete)) return "email";
+  return null;
+}
+
+/**
+ * Whether English can be recognised on this device. Passwords are dictated only then: with server recognition
+ * the audio of the password would leave the device. A browser that does not know `processLocally` would silently
+ * ignore it and use its server, so its absence counts as "no".
+ */
+let localStatus: "ok" | "downloading" | "no" | null = null;
+async function localEnglish(Ctor: RecognitionCtor): Promise<"ok" | "downloading" | "no"> {
+  if (localStatus === "ok" || localStatus === "no") return localStatus;
+  if (typeof Ctor.available !== "function" || !("processLocally" in Ctor.prototype)) return (localStatus = "no");
+  const opts: LocalOptions = { langs: [SPELL_LANG], processLocally: true };
+  try {
+    const s = await Ctor.available(opts);
+    if (s === "available") return (localStatus = "ok");
+    if (s === "downloadable" && typeof Ctor.install === "function") {
+      Ctor.install(opts)
+        .then((ok) => (localStatus = ok ? "ok" : "no"))
+        .catch(() => (localStatus = null));
+      return (localStatus = "downloading");
+    }
+    if (s === "downloading") return "downloading";
+    return (localStatus = "no");
+  } catch {
+    return "no";
+  }
+}
+
+function focusNextField(from: HTMLElement) {
+  const scope = (from as HTMLInputElement).form ?? document;
+  const list = Array.from(scope.querySelectorAll<HTMLElement>(TEXT_INPUT)).filter(isVisible);
+  const next = list[list.indexOf(from) + 1];
+  if (next) next.focus();
+  else from.blur();
+}
 
 /** Always mounted (inside the settings widget): runs the hands-free modes even while the panel is closed. */
 export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
@@ -248,18 +338,63 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
   const scanText = useScan();
   const ring = useRef<HTMLDivElement>(null);
   const msgs = useRef(m);
+  // Which recogniser runs: the page language, or English for a focused e-mail / password field.
+  const [mode, setMode] = useState<VoiceMode>("ui");
+  const modeRef = useRef<VoiceMode>("ui");
+  // A message to show once the recogniser for the new mode has started (it would otherwise say "listening").
+  const note = useRef<string | null>(null);
 
   useEffect(() => {
     msgs.current = m;
   }, [m]);
+
+  // ---- follow focus: e-mail and password fields switch the recogniser to English ----
+  useEffect(() => {
+    if (!h.voice) return;
+    const Ctor = recognitionCtor();
+    if (!Ctor) return;
+    let alive = true;
+    const go = (next: VoiceMode, message: string | null) => {
+      if (next === modeRef.current) {
+        if (message) setLive(message);
+        return;
+      }
+      note.current = message;
+      modeRef.current = next;
+      setMode(next);
+    };
+    const update = async () => {
+      const kind = spellKind(document.activeElement);
+      if (kind !== "password") return go(kind ?? "ui", null);
+      const s = await localEnglish(Ctor);
+      if (!alive || spellKind(document.activeElement) !== "password") return;
+      if (s === "ok") return go("password", null);
+      go("ui", s === "downloading" ? msgs.current.passwordDownloading : msgs.current.passwordNote);
+    };
+    // focusout fires before the next field is focused: look once focus has settled.
+    const later = () => window.setTimeout(() => alive && void update(), 0);
+    void update();
+    document.addEventListener("focusin", later);
+    document.addEventListener("focusout", later);
+    return () => {
+      alive = false;
+      document.removeEventListener("focusin", later);
+      document.removeEventListener("focusout", later);
+      modeRef.current = "ui";
+      setMode("ui");
+    };
+  }, [h.voice]);
 
   useEffect(() => {
     loadOnce();
   }, []);
 
   // ---- hover to click ----
+  // With the mode off, it still works on the few controls marked data-dwell-always (the settings button and the
+  // hands-free switches), with a longer delay: someone with only a head / eye tracker can then turn the modes on alone.
   useEffect(() => {
-    if (!h.dwell) return;
+    const selector = h.dwell ? POINTABLE : ALWAYS_DWELL;
+    const delay = h.dwell ? h.delay : ALWAYS_DWELL_MS;
     let target: Element | null = null;
     let raf = 0;
     const box = ring.current;
@@ -279,7 +414,7 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
         box.style.top = `${r.top - 3}px`;
         box.style.width = `${r.width + 6}px`;
         box.style.height = `${r.height + 6}px`;
-        const p = Math.min(1, (now - start) / h.delay);
+        const p = Math.min(1, (now - start) / delay);
         box.style.setProperty("--p", String(p));
         if (p >= 1) {
           box.hidden = true;
@@ -293,7 +428,7 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
 
     const onOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
-      const el = (e.target as Element).closest(POINTABLE);
+      const el = (e.target as Element).closest(selector);
       if (el === target) return;
       cancel();
       target = el;
@@ -403,18 +538,52 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
   // ---- voice control ----
   useEffect(() => {
     if (!h.voice) return;
-    const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    const Ctor = recognitionCtor();
     if (!Ctor) {
       setLive(msgs.current.unsupported);
       setHands({ voice: false });
       return;
     }
     const rec = new Ctor();
-    rec.lang = lang;
+    rec.lang = mode === "ui" ? lang : SPELL_LANG;
+    // The password recogniser must run on the device (checked before this mode is entered); e-mail uses it when ready.
+    if (mode === "password" || (mode === "email" && localStatus === "ok")) rec.processLocally = true;
     rec.continuous = true;
     rec.interimResults = false;
     let on = true;
+    let hideChar = 0;
+
+    /** Spelling into an e-mail or password field. The password itself is never shown or announced, only its last character. */
+    const spell = (raw: string) => {
+      const field = document.activeElement;
+      const kind = spellKind(field);
+      if (!kind || kind !== mode || !(field instanceof HTMLInputElement)) return;
+      const ms = msgs.current;
+      const cmd = matchSpellCommand(raw);
+      if (cmd === "stop") return setHands({ voice: false });
+      if (cmd === "done") return field.blur();
+      if (cmd === "next") return focusNextField(field);
+      if (cmd === "clear") {
+        setNativeValue(field, "");
+        return setLive(ms.spellCleared);
+      }
+      if (cmd === "delete") {
+        setNativeValue(field, field.value.slice(0, -1));
+        return setLive(kind === "password" ? ms.spellDeleted.replace("{n}", String(field.value.length)) : `${ms.heard} ${field.value}`);
+      }
+      const text = spokenToText(raw, kind);
+      if (!text) return setLive(ms.spellNotUnderstood);
+      const max = field.maxLength > 0 ? field.maxLength : Infinity;
+      setNativeValue(field, (field.value + text).slice(0, max));
+      if (kind === "email") return setLive(`${ms.heard} ${field.value}`);
+      const last = field.value.slice(-1);
+      const said = last === " " ? ms.spellSpace : last !== last.toLowerCase() ? `${last} (${ms.spellCapital})` : last;
+      const shown = ms.spellLastChar.replace("{char}", said).replace("{n}", String(field.value.length));
+      setLive(shown);
+      // Like a phone keyboard: the character is visible for a moment, then hidden again.
+      window.clearTimeout(hideChar);
+      hideChar = window.setTimeout(() => live === shown && setLive(msgs.current.spellPassword), 2500);
+    };
 
     const handle = (raw: string) => {
       const t = norm(raw);
@@ -490,10 +659,19 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
     rec.onresult = (e) => {
       for (let i = e.resultIndex ?? 0; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r?.isFinal) handle(r[0].transcript);
+        if (r?.isFinal) (mode === "ui" ? handle : spell)(r[0].transcript);
       }
     };
     rec.onerror = (e) => {
+      // The English recogniser failed (e.g. the on-device model went away): fall back to page commands, keep voice on.
+      if (mode !== "ui" && e.error !== "no-speech" && e.error !== "aborted" && e.error !== "not-allowed") {
+        on = false;
+        if (mode === "password") localStatus = null;
+        note.current = mode === "password" ? msgs.current.passwordNote : msgs.current.unsupported;
+        modeRef.current = "ui";
+        setMode("ui");
+        return;
+      }
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         on = false;
         setLive(msgs.current.denied);
@@ -516,15 +694,19 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
       if (on) window.setTimeout(() => on && tryStart(), 300);
     };
 
-    setLive(msgs.current.listening);
+    setLive(
+      note.current ?? (mode === "email" ? msgs.current.spellEmail : mode === "password" ? msgs.current.spellPassword : msgs.current.listening),
+    );
+    note.current = null;
     tryStart();
     return () => {
       on = false;
+      window.clearTimeout(hideChar);
       rec.onend = null;
       rec.abort();
       setLive("");
     };
-  }, [h.voice, lang]);
+  }, [h.voice, lang, mode]);
 
   return (
     <>
@@ -561,8 +743,9 @@ export function HandsFreeControls({ m }: { m: Msgs }) {
   return (
     <fieldset className={styles.group}>
       <legend>{m.title}</legend>
+      <p className={styles.speechNote}>{m.alwaysHelp}</p>
       <div className={styles.checks}>
-        <label className={styles.check}>
+        <label className={styles.check} data-dwell-always>
           <input type="checkbox" checked={h.dwell} onChange={(e) => setHands({ dwell: e.target.checked })} />
           <span>{m.dwell}</span>
         </label>
@@ -583,11 +766,11 @@ export function HandsFreeControls({ m }: { m: Msgs }) {
       ) : null}
 
       <div className={styles.checks} style={{ marginTop: 12 }}>
-        <label className={styles.check}>
+        <label className={styles.check} data-dwell-always>
           <input type="checkbox" checked={h.large} onChange={(e) => setHands({ large: e.target.checked })} />
           <span>{m.large}</span>
         </label>
-        <label className={styles.check}>
+        <label className={styles.check} data-dwell-always>
           <input type="checkbox" checked={h.voice} onChange={(e) => setHands({ voice: e.target.checked })} />
           <span>{m.voice}</span>
         </label>
@@ -595,7 +778,7 @@ export function HandsFreeControls({ m }: { m: Msgs }) {
       <p className={styles.speechNote}>{m.voiceHelp}</p>
 
       <div className={styles.checks} style={{ marginTop: 12 }}>
-        <label className={styles.check}>
+        <label className={styles.check} data-dwell-always>
           <input type="checkbox" checked={h.ctrl} onChange={(e) => setHands({ ctrl: e.target.checked })} />
           <span>{m.ctrl}</span>
         </label>

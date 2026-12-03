@@ -269,6 +269,7 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
           <div className={styles.hintActions}>
             <button
               type="button"
+              data-dwell-always
               className={styles.hintPrimary}
               onClick={() => {
                 dismissHint();
@@ -290,7 +291,7 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
             <h2 ref={panelTitle} id={`${uid}-title`} tabIndex={-1} className={styles.title}>
               {m.title}
             </h2>
-            <button type="button" className={styles.close} onClick={() => { setOpen(false); button.current?.focus(); }}>
+            <button type="button" data-dwell-always className={styles.close} onClick={() => { setOpen(false); button.current?.focus(); }}>
               {m.close}
             </button>
           </div>
@@ -381,6 +382,7 @@ export function A11yPanel({ m, speechLang }: { m: Messages["a11y"]; speechLang: 
       <button
         ref={button}
         type="button"
+        data-dwell-always
         className={`${styles.trigger} ${hint && !open ? styles.triggerHint : ""}`}
         aria-expanded={open}
         aria-controls={open ? `${uid}-panel` : undefined}
