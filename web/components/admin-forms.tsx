@@ -50,7 +50,7 @@ export function UserStatusAction({ m, userId, status, userName }: { m: M; userId
     <div className={styles.actions}>
       <div aria-live="polite">
         {err ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {err}
           </p>
         ) : null}
@@ -118,7 +118,7 @@ export function EraseAccountAction({ m, userId, userName, listHref }: { m: M; us
     <div className={styles.actions}>
       <div aria-live="polite">
         {err ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {err}
           </p>
         ) : null}
@@ -202,12 +202,12 @@ export function CategoryForm({
     <form className={v.upload} onSubmit={onSubmit}>
       <div aria-live="polite">
         {err ? (
-          <p role="alert" className={styles.error}>
+          <p className={styles.error}>
             {err}
           </p>
         ) : null}
         {done ? (
-          <p role="status" className={v.ok}>
+          <p className={v.ok}>
             {creating ? c.created : c.saved}
           </p>
         ) : null}

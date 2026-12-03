@@ -98,9 +98,8 @@ clean, and the test suite passed (248/248).
   inside the already authorized part of the profile and request pages, so route metadata stays name-free, as before.
   The titles are now "Нигора Тестова — Профиль специалиста — …" and "Нигора Тестова — Переписка — …".
 - **A11Y-05:** the inner `role="alert"`/`role="status"` was dropped wherever the message sits inside an always-present
-  `aria-live` container (32 places in 19 components). Each message is now announced once, through the container.
-  Not done in `components/admin-forms.tsx`, which another session was editing at the time: apply the same change
-  there.
+  `aria-live` container (36 places in 20 components). Each message is now announced once, through the container.
+  `components/admin-forms.tsx` was done in a follow-up commit, after another session finished its work there.
 - **A11Y-06:** chat links in the requests list are named "Переписка — <name>" (with the unread count when there is
   one).
 - **A11Y-07:** a space separates the heading text from the "Тест" badge.
@@ -118,10 +117,9 @@ clean, and the test suite passed (248/248).
   outlines its container).
 
 ## Recommended next steps
-1. Apply the A11Y-05 change to `components/admin-forms.tsx` once the other work there lands.
-2. A session with a real screen reader: NVDA + Chrome/Firefox on Windows and TalkBack on Android cover most of the
+1. A session with a real screen reader: NVDA + Chrome/Firefox on Windows and TalkBack on Android cover most of the
    target audience. Script: register, find a specialist, send a request, chat, file a complaint, upload a document.
-3. 2-3 moderated sessions with disabled users (blind or low vision, motor impairment using hands-free mode) before
+2. 2-3 moderated sessions with disabled users (blind or low vision, motor impairment using hands-free mode) before
    any public claim about accessibility.
-4. Add an automated check to CI (for example axe-core in the existing test suite). This needs approval as a new
+3. Add an automated check to CI (for example axe-core in the existing test suite). This needs approval as a new
    dev dependency.
