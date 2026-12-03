@@ -1,7 +1,7 @@
 // Unit tests for the voice-command matching rules. Run: npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchAction, norm, pickTarget, stripClickVerb } from "../lib/voice-commands.ts";
+import { matchAction, norm, parseNumber, pickTarget, stripClickVerb } from "../lib/voice-commands.ts";
 
 const C = {
   down: ["вниз", "ниже"],
@@ -13,6 +13,10 @@ const C = {
   stop: ["стоп", "отмена"],
   done: ["готово"],
   click: ["нажми", "открой"],
+  read: ["прочитай"],
+  close: ["закрой"],
+  option: ["номер"],
+  numbers: ["один"],
 };
 
 test("norm drops case, punctuation and ё", () => {
@@ -49,4 +53,22 @@ test("pickTarget: exact beats partial, ambiguity is refused, short queries never
   assert.equal(pickTarget(items, "вх"), null);
   assert.equal(pickTarget(items, ""), null);
   assert.equal(pickTarget(items, "удалить"), null);
+});
+
+test("list item numbers: digits, words, ordinals and filler words", () => {
+  const nums = ["один|первый", "два|второй", "три|третий|третья"];
+  const fill = ["номер", "пункт", "выбери"];
+  assert.equal(parseNumber("3", nums, fill), 3);
+  assert.equal(parseNumber("Номер 12.", nums, fill), 12);
+  assert.equal(parseNumber("пункт три", nums, fill), 3);
+  assert.equal(parseNumber("Третья", nums, fill), 3);
+  assert.equal(parseNumber("выбери второй", nums, fill), 2);
+  assert.equal(parseNumber("3 класс", nums, fill), null);
+  assert.equal(parseNumber("номер", nums, fill), null);
+  assert.equal(parseNumber("Ташкент", nums, fill), null);
+});
+
+test("read and close are list commands", () => {
+  assert.equal(matchAction("Прочитай", C), "read");
+  assert.equal(matchAction("закрой", C), "close");
 });

@@ -137,3 +137,46 @@ None found in the tested scope.
 `web/lib/requests/chat-service.ts` (locks, cursor), `web/tests/security.test.mjs` (2 new regression tests),
 earlier in this audit: search, rate limits, 404 pages, `package-lock.json`. Checks run: `tsc --noEmit` clean, `eslint`
 clean, `npm test` 244 passed, 0 failed.
+
+## Re-run on 2026-12-03 (functionality, display modes, security)
+
+Stand: dev server, local PostgreSQL and Mailpit; synthetic accounts removed afterwards.
+
+**Functionality [tested].** 1,400 page loads (39 pages × 7 roles × 5 locales): no 5xx once the dev server was warm.
+The first minutes after a cold start produced 19 `500` responses for anonymous users (`SyntaxError: Unexpected end
+of JSON input`, no application frame in the stack) and 4 failed tests in the first full test run; none reproduced
+(57 repeat requests, isolated test run, and a clean full run of 246/246). Treated as dev-server cold-start noise, not
+an application defect. Request chat sending verified through the UI (message appears, field cleared, live region
+announces "message sent").
+
+**Display modes [tested in the browser pane].** An automated DOM audit (names of controls, image alt text, one `main`
+and one `h1`, horizontal overflow, text contrast against WCAG AA) ran on about 30 pages across roles in five modes
+(normal, large text, high contrast, dark yellow-on-black, reduced motion with underlined links), on desktop and at
+375 px, in `ru`, `kaa`, `uz`, `uz-cyrl` and `en`. One defect found and fixed:
+
+- **A11Y-01 — notice boxes unreadable in high-contrast and dark modes.** `--warning-ink` is the text colour for
+  `--warning-fill`, but four rules (diary beta notice, comparison tray and notice, complaint status badge) used it on
+  `--warning-bg`, giving white on white / black on black (contrast 1.0:1). Fixed with a new `--warning-text` token
+  (`app/globals.css`) used in `diary.module.css`, `compare.module.css` and `complaints.module.css`. Retested: all
+  modes pass on all audited pages.
+- Not defects: star glyphs at 3.9:1 (graphics need 3:1); a transient grey language button caused by frozen CSS
+  transitions in the test pane.
+- Pages cannot be framed (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), which is the intended clickjacking
+  protection. Real screen-reader and hands-free sessions were not run.
+
+**Security [tested].** Abuse matrix (every API route × 7 roles): no 5xx, no unexpected success; floods are limited
+(registration, password reset, chat, catalog return 429); unsafe uploads (SVG, HTML as PDF, EXE, ZIP, PDF with
+JavaScript, 11 MB PDF) are rejected; stored XSS probes found nothing. Full suite: 246/246.
+
+### SA-08 — No account-deletion flow; a deleted user's public profile stays published
+- **Category:** data lifecycle / erasure gap (CWE-459). **Confidence:** high (observed).
+- **Evidence [tested]:** after deleting synthetic users directly in the database, their `specialist_profiles` rows
+  stayed `is_published = true` with `user_id = NULL` (foreign key `ON DELETE SET NULL`) and kept appearing in the
+  catalog until removed by hand. Chat files also stayed on disk (see SA-04, 14 files now). The code base has no
+  account-deletion function; the privacy text promises deletion on request.
+- **Impact:** a person who asks to be erased could remain publicly listed and keep stored files.
+- **Remediation:** one audited deletion procedure (admin action first, self-service later) that, in one transaction,
+  unpublishes and removes profile, services, children, requests and chat data, deletes stored files, and writes an
+  audit entry without personal data. Retention periods need the legal review already listed in the ADRs.
+- **Retest:** create a specialist with a profile, a request, a chat attachment and a verification document, run the
+  procedure, assert no row and no file remains and the catalog no longer lists the profile.

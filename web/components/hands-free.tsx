@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import type { Messages } from "@/lib/i18n";
-import { matchAction, norm, pickTarget, stripClickVerb } from "@/lib/voice-commands";
+import { matchAction, norm, parseNumber, pickTarget, stripClickVerb } from "@/lib/voice-commands";
 import styles from "./a11y-panel.module.css";
 
 /**
@@ -77,6 +77,90 @@ function setScan(text: string) {
   emit();
 }
 
+// ---- list picker: a numbered, readable copy of a native <select>, opened by voice, hover-to-click or single-key Ctrl ----
+type PickerOption = { text: string; index: number };
+type Picker = { el: HTMLSelectElement; name: string; options: PickerOption[]; current: number };
+let picker: Picker | null = null;
+let speaking = false;
+let speakRun = 0;
+
+function openPicker(el: HTMLSelectElement) {
+  const options = Array.from(el.options)
+    .filter((o) => !o.disabled && !o.hidden && !(o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled))
+    .map((o) => ({ text: o.text.replace(/\s+/g, " ").trim(), index: o.index }));
+  if (!options.length) return;
+  const name = accessibleName(el).replace(/\s+/g, " ").trim();
+  picker = { el, name, options, current: el.selectedIndex };
+  emit();
+}
+
+function stopSpeaking() {
+  speakRun++;
+  speaking = false;
+  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+function closePicker(returnFocus: boolean) {
+  const p = picker;
+  if (!p) return;
+  stopSpeaking();
+  picker = null;
+  emit();
+  if (returnFocus && p.el.isConnected) p.el.focus({ preventScroll: true });
+}
+
+/** Selects option n (0-based, in the picker's list) on the real <select> and tells React and the form about it. */
+function choosePicker(i: number): string | null {
+  const p = picker;
+  const o = p?.options[i];
+  if (!p || !o || !p.el.isConnected) return null;
+  p.el.selectedIndex = o.index;
+  p.el.dispatchEvent(new Event("input", { bubbles: true }));
+  p.el.dispatchEvent(new Event("change", { bubbles: true }));
+  closePicker(true);
+  return o.text;
+}
+
+/**
+ * Reads the list aloud. Voice commands heard while it speaks are ignored, so the reading itself can't pick an option.
+ */
+function speakPicker(lang: string) {
+  const p = picker;
+  if (!p || !("speechSynthesis" in window)) return;
+  const synth = window.speechSynthesis;
+  const base = lang.toLowerCase().split("-")[0];
+  const voices = synth.getVoices();
+  const voice =
+    voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ?? voices.find((v) => v.lang.toLowerCase().startsWith(base)) ?? null;
+  synth.cancel();
+  const token = ++speakRun;
+  const lines = [p.name, ...p.options.map((o, i) => `${i + 1}. ${o.text}`)].filter(Boolean);
+  let i = 0;
+  speaking = true;
+  const next = () => {
+    if (token !== speakRun) return;
+    if (i >= lines.length) {
+      // A short tail: the recogniser may still deliver the last words it heard from the speakers.
+      window.setTimeout(() => token === speakRun && (speaking = false), 700);
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(lines[i++]);
+    if (voice) u.voice = voice;
+    u.lang = voice?.lang ?? lang;
+    u.onend = next;
+    u.onerror = next;
+    synth.speak(u);
+  };
+  next();
+}
+
+const usePicker = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => picker,
+    () => null,
+  );
+
 const useScan = () =>
   useSyncExternalStore(
     subscribe,
@@ -132,7 +216,14 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
 }
 
 function activate(el: HTMLElement) {
+  // A label of a drop-down list stands for the list itself.
+  if (el instanceof HTMLLabelElement && el.control instanceof HTMLSelectElement) el = el.control;
   el.scrollIntoView({ block: "center" });
+  if (el instanceof HTMLSelectElement) {
+    el.focus({ preventScroll: true });
+    openPicker(el);
+    return;
+  }
   if (el.matches(TEXT_INPUT)) el.focus();
   else el.click();
 }
@@ -255,7 +346,12 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
     };
     const press = () => {
       const el = document.activeElement;
-      if (!(el instanceof HTMLElement) || el === document.body || !el.matches(STEPPABLE) || el.matches(TEXT_INPUT)) return;
+      if (!(el instanceof HTMLElement) || el === document.body || !el.matches(STEPPABLE)) return;
+      if (el instanceof HTMLSelectElement) {
+        show(`${msgs.current.ctrlPressed} ${label(el)}`);
+        return openPicker(el);
+      }
+      if (el.matches(TEXT_INPUT)) return;
       show(`${msgs.current.ctrlPressed} ${label(el)}`);
       el.click();
     };
@@ -322,13 +418,34 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
 
     const handle = (raw: string) => {
       const t = norm(raw);
-      if (!t) return;
+      if (!t || speaking) return;
       const c = msgs.current.commands;
       const action = matchAction(raw, c);
 
       if (action === "stop") {
+        closePicker(false);
         setHands({ voice: false });
         return;
+      }
+
+      // An open list takes the phrase first: a number, an option's name, read, close, scroll.
+      if (picker && !picker.el.isConnected) closePicker(false);
+      if (picker) {
+        if (action === "close" || action === "back" || action === "done") {
+          closePicker(true);
+          return setLive(msgs.current.listClosed);
+        }
+        if (action === "read") return speakPicker(lang);
+        const list = document.querySelector("[data-voice-picker-list]");
+        if (action === "down" || action === "bottom") return void list?.scrollBy({ top: list.clientHeight * 0.8 });
+        if (action === "up" || action === "top") return void list?.scrollBy({ top: -list.clientHeight * 0.8 });
+        const opts = picker.options.map((o, i) => ({ item: i, name: norm(o.text) })).filter((x) => x.name);
+        const q = stripClickVerb(raw, c.click);
+        const exact = opts.find((x) => x.name === q || x.name === t);
+        const n = parseNumber(raw, c.numbers, c.option);
+        const i = exact ? exact.item : n !== null && n >= 1 && n <= picker.options.length ? n - 1 : pickTarget(opts, q);
+        const chosen = i === null ? null : choosePicker(i);
+        return setLive(chosen ? `${msgs.current.listChosen} ${chosen}` : `${msgs.current.notFound} ${raw.trim()}`);
       }
       if (action === "down") return void window.scrollBy({ top: window.innerHeight * 0.8, behavior: "auto" });
       if (action === "up") return void window.scrollBy({ top: -window.innerHeight * 0.8, behavior: "auto" });
@@ -347,6 +464,11 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
         return setLive(`${msgs.current.heard} ${raw.trim()}`);
       }
 
+      // "открой" / "прочитай" on a focused drop-down list opens it.
+      if (active instanceof HTMLSelectElement && (action === "read" || c.click.some((v) => norm(v) === t))) {
+        return activate(active);
+      }
+
       // "click <name>": drop a leading verb, then match the visible control by its name.
       const q = stripClickVerb(raw, c.click);
       const named = Array.from(document.querySelectorAll(POINTABLE))
@@ -357,6 +479,8 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
       if (hit) {
         setLive(`${msgs.current.heard} ${raw.trim()}`);
         activate(hit);
+        const p = picker as Picker | null;
+        if (p) setLive(msgs.current.listOpened.replace("{name}", p.name).replace("{n}", String(p.options.length)));
       } else {
         setLive(`${msgs.current.notFound} ${raw.trim()}`);
       }
@@ -405,6 +529,7 @@ export function HandsFreeRuntime({ m, lang }: { m: Msgs; lang: string }) {
   return (
     <>
       <div ref={ring} hidden className={styles.dwellRing} aria-hidden="true" />
+      <ListPicker m={m} lang={lang} />
       <p className="sr-only" role="status" aria-live="polite">
         {liveText}
       </p>
@@ -477,5 +602,75 @@ export function HandsFreeControls({ m }: { m: Msgs }) {
       </div>
       <p className={styles.speechNote}>{m.ctrlHelp}</p>
     </fieldset>
+  );
+}
+
+/** The open list: numbered options as large buttons, so it can be read, clicked, dwelled on, stepped with Ctrl or chosen by voice. */
+function ListPicker({ m, lang }: { m: Msgs; lang: string }) {
+  const p = usePicker();
+  const box = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!p) return;
+    // Focus the chosen option (or the first) so screen readers, keyboards and single-key Ctrl land in the list.
+    const btn = box.current?.querySelector<HTMLButtonElement>('[aria-current="true"]') ?? box.current?.querySelector("button");
+    btn?.focus({ preventScroll: true });
+    btn?.scrollIntoView({ block: "nearest" });
+    const onDown = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) closePicker(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [p]);
+
+  if (!p) return null;
+  return (
+    <div
+      ref={box}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={titleId}
+      className={styles.picker}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          closePicker(true);
+        }
+      }}
+    >
+      <p id={titleId} className={styles.pickerTitle}>
+        {p.name}
+      </p>
+      <p className={styles.pickerHelp}>{m.listHelp}</p>
+      <ol className={styles.pickerList} data-voice-picker-list>
+        {p.options.map((o, i) => {
+          const current = o.index === p.current;
+          return (
+            <li key={o.index}>
+              <button type="button" aria-current={current ? "true" : undefined} onClick={() => choosePicker(i)}>
+                <span className={styles.pickerNum} aria-hidden="true">
+                  {i + 1}
+                </span>
+                <span>
+                  {o.text}
+                  {current ? <span className="sr-only">, {m.listCurrent}</span> : null}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div className={styles.pickerActions}>
+        {typeof window !== "undefined" && "speechSynthesis" in window ? (
+          <button type="button" onClick={() => speakPicker(lang)}>
+            {m.listRead}
+          </button>
+        ) : null}
+        <button type="button" onClick={() => closePicker(true)}>
+          {m.listClose}
+        </button>
+      </div>
+    </div>
   );
 }

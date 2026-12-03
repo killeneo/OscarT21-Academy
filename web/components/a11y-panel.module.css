@@ -360,3 +360,104 @@
   background: var(--gold);
   border-radius: 50%;
 }
+
+/* Voice / dwell / single-key list picker: a numbered copy of a native <select> that can be read and chosen by voice. */
+.picker {
+  position: fixed;
+  z-index: 96;
+  bottom: 76px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
+  padding: 16px;
+  color: var(--ink);
+  background: var(--white);
+  border: 2px solid var(--forest);
+  border-radius: 20px;
+  box-shadow: 0 16px 40px rgba(15, 42, 92, 0.22);
+}
+
+.pickerTitle {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.pickerHelp {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.pickerList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pickerList button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: start;
+  color: var(--ink);
+  cursor: pointer;
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: 14px;
+}
+
+.pickerList button[aria-current="true"] {
+  color: var(--white);
+  background: var(--cta);
+  border-color: var(--cta);
+}
+
+.pickerList button:focus-visible,
+.pickerActions button:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.pickerNum {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  font-weight: 800;
+  color: var(--white);
+  background: var(--forest);
+  border-radius: 10px;
+}
+
+.pickerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pickerActions button {
+  min-height: 44px;
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-pill);
+}

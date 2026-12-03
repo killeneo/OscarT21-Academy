@@ -10,9 +10,17 @@ export type VoiceCommands = {
   stop: readonly string[];
   done: readonly string[];
   click: readonly string[];
+  /** Read the options of an open list aloud. */
+  read: readonly string[];
+  /** Close an open list without choosing. */
+  close: readonly string[];
+  /** Filler words around a list item number: "номер 3", "пункт три". */
+  option: readonly string[];
+  /** Number words; index 0 is 1. Alternatives are separated by "|": "три|третий|третья". */
+  numbers: readonly string[];
 };
 
-export type VoiceAction = "stop" | "down" | "up" | "top" | "bottom" | "back" | "forward" | "done";
+export type VoiceAction = "stop" | "down" | "up" | "top" | "bottom" | "back" | "forward" | "done" | "read" | "close";
 
 /** Lower-case, ё→е, punctuation removed, single spaces: speech engines add commas, capitals and full stops. */
 export const norm = (s: string) =>
@@ -28,7 +36,7 @@ export function matchAction(raw: string, c: VoiceCommands): VoiceAction | null {
   const t = norm(raw);
   if (!t) return null;
   const is = (list: readonly string[]) => list.some((p) => norm(p) === t);
-  const order: VoiceAction[] = ["stop", "down", "up", "top", "back", "forward", "bottom", "done"];
+  const order: VoiceAction[] = ["stop", "down", "up", "top", "back", "forward", "bottom", "done", "read", "close"];
   return order.find((a) => is(c[a])) ?? null;
 }
 
@@ -58,4 +66,20 @@ export function pickTarget<T>(named: readonly Candidate<T>[], query: string): T 
   if (partial.length === 0) return null;
   if (partial.length > 1 && partial[0].name.length === partial[1].name.length) return null;
   return partial[0].item;
+}
+
+/**
+ * "3", "номер 3", "пункт три", "третий" → 3. Returns null when the phrase is not just a number (1–999),
+ * so "3 класс" stays a name to match against the list items.
+ */
+export function parseNumber(raw: string, numbers: readonly string[], fillers: readonly string[]): number | null {
+  const skip = new Set(fillers.map(norm));
+  const rest = norm(raw)
+    .split(" ")
+    .filter((w) => w && !skip.has(w))
+    .join(" ");
+  if (!rest) return null;
+  if (/^\d{1,3}$/.test(rest)) return Number(rest);
+  const i = numbers.findIndex((alts) => alts.split("|").some((a) => norm(a) === rest));
+  return i === -1 ? null : i + 1;
 }

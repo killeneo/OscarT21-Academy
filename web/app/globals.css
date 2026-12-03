@@ -44,6 +44,7 @@
   --warning-line: #e9c48f;
   --warning-fill: #f2c879; /* with --warning-ink text */
   --warning-ink: #5a3a00;
+  --warning-text: #5a3a00; /* text on --warning-bg (--warning-ink is for text on --warning-fill) */
   --star: #a97806; /* decorative rating star, >= 3:1 */
   --footer-bg: #0b1f47;
 
@@ -262,6 +263,7 @@ html[data-contrast="high"] {
   --warning-line: #000000;
   --warning-fill: #000000;
   --warning-ink: #ffffff;
+  --warning-text: #000000;
   --star: #000000;
   --footer-bg: #ffffff;
 }
@@ -296,6 +298,7 @@ html[data-contrast="dark"] {
   --warning-line: #ffee00;
   --warning-fill: #ffee00;
   --warning-ink: #000000;
+  --warning-text: #ffee00;
   --star: #ffee00;
   --footer-bg: #000000;
 }

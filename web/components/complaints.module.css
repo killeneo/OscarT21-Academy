@@ -220,7 +220,7 @@
 }
 
 .badgeOpen {
-  color: var(--warning-ink);
+  color: var(--warning-text);
   background: var(--warning-bg);
   border: 1px solid var(--warning-line);
 }
