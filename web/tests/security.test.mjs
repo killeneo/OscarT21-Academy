@@ -4,7 +4,7 @@
 // Covers: headers, CSRF/Origin, input limits, mass assignment, account enumeration, sessions, brute-force limits,
 // password-reset tokens, authorization (IDOR / privilege escalation), injection payloads, open redirects, request chat.
 import assert from "node:assert/strict";
-import { hash, randomBytes } from "node:crypto";
+import { hash, randomBytes, randomInt } from "node:crypto";
 import { after, beforeEach, describe, test } from "node:test";
 import pg from "pg";
 
@@ -1109,7 +1109,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
   });
 
   describe("administration panel", () => {
-    const letters = () => [...randomBytes(8)].map((b) => String.fromCharCode(97 + (b % 26))).join("");
+    const letters = () => Array.from({ length: 8 }, () => String.fromCharCode(97 + randomInt(26))).join("");
     async function withRole(role) {
       const r = await register();
       await db.query("UPDATE users SET role = $2 WHERE email = $1", [r.email, role]);
