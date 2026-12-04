@@ -6,7 +6,9 @@ import { loadChat } from "@/lib/requests/chat-service";
 import { getRequestForUser } from "@/lib/requests/service";
 import { translationEnabled } from "@/lib/translate/provider";
 import { listCategories } from "@/lib/search/specialists";
+import { requestBadges } from "@/lib/profile/badges-service";
 import { AppHeader } from "./app-header";
+import { BadgeList } from "./badge-list";
 import { DocumentTitle } from "./document-title";
 import { ArrowIcon } from "./icons";
 import { RequestChat } from "./request-chat";
@@ -37,6 +39,8 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
     return c ? (c.name[lang] ?? c.name.ru) : slug;
   };
   const isSpecialist = request.side === "specialist";
+  // Only for the request's specialist, and only badges their owner chose to show (ADR 0012).
+  const badges = isSpecialist ? await requestBadges(user.id, request.id) : null;
 
   return (
     <>
@@ -52,6 +56,10 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
         <DocumentTitle prefix={request.counterpartName} />
         <article className={`${styles.item} ${styles.detail}`} aria-labelledby="request-title">
           <RequestCard it={request} lang={lang} m={m} isSpecialist={isSpecialist} categoryName={categoryName} chat={null} detail />
+          {badges?.self ? <BadgeList m={m.badges} badges={badges.self} title={m.badges.clientTitle} headingLevel={2} /> : null}
+          {badges?.children.map((c, i) => (
+            <BadgeList key={i} m={m.badges} badges={c.badges} title={m.badges.childShownTitle.replace("{label}", c.label || m.badges.untitledChild)} headingLevel={2} forChild />
+          ))}
         </article>
 
         <RequestLessons lang={lang} m={m} requestId={request.id} status={request.status} side={request.side} userId={user.id} forSelf={request.side === "parent" && user.role === "individual"} />

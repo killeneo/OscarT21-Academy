@@ -23,8 +23,8 @@ export function AuthShell({ lang, brand, skipLabel, m, title, subtitle, children
       <aside className={styles.side}>
         <Sparkle className={styles.sparkle} />
         <a href={`/${lang}`} className={styles.brand}>
-          <LogoMark style={{ height: 34 }} />
-          {brand}
+          <LogoMark style={{ height: 56 }} />
+          <span className="wordmark">{brand}</span>
         </a>
         <div className={styles.sideBody}>
           <h2>{m.sideTitle}</h2>
@@ -39,8 +39,8 @@ export function AuthShell({ lang, brand, skipLabel, m, title, subtitle, children
       <main id="main" className={styles.main}>
         <div className={styles.card}>
           <a href={`/${lang}`} className={styles.mobileBrand}>
-            <LogoMark style={{ height: 32 }} />
-            {brand}
+            <LogoMark style={{ height: 48 }} />
+            <span className="wordmark">{brand}</span>
           </a>
           <h1>{title}</h1>
           <p className={styles.subtitle}>{subtitle}</p>

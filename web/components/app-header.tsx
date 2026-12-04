@@ -4,7 +4,6 @@ import { LangSwitcher } from "./lang-switcher";
 import { LogoMark } from "./icons";
 import { LogoutButton } from "./logout-button";
 import styles from "./search.module.css";
-import { isClient } from "@/lib/auth/roles";
 
 type Props = {
   lang: Locale;
@@ -27,8 +26,8 @@ export async function AppHeader({ lang, brand, displayName, userId, role, m, cur
       {/* Row 1: brand and the account controls. Row 2: sections, one line (scrolls sideways on narrow screens). */}
       <div className={styles.appBar}>
         <a href={`/${lang}`} className={styles.logo}>
-          <LogoMark style={{ height: 32 }} />
-          <span className={styles.logoText}>{brand}</span>
+          <LogoMark style={{ height: 46 }} />
+          <span className={`${styles.logoText} wordmark`}>{brand}</span>
         </a>
         <div className={styles.appUser}>
           <LangSwitcher current={lang} label={m.nav.langLabel} />
@@ -68,11 +67,6 @@ export async function AppHeader({ lang, brand, displayName, userId, role, m, cur
               {m.requests.nav}
             </a>
           )}
-          {isClient(role) || role === "specialist" ? (
-            <a href={`/${lang}/diary`} aria-current={current === "diary" ? "page" : undefined}>
-              {m.diary.nav}
-            </a>
-          ) : null}
           {role === "admin" ? (
             <a href={`/${lang}/admin/users`} aria-current={current === "admin" ? "page" : undefined}>
               {m.admin.nav}

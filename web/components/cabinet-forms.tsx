@@ -8,7 +8,7 @@ import { AvailabilitySummary } from "./availability-editor";
 import styles from "./requests.module.css";
 import v from "./verification.module.css";
 
-type Errors = Record<string, string> & { server_error: string };
+export type Errors = Record<string, string> & { server_error: string };
 
 async function send(method: "POST" | "DELETE", url: string, body?: unknown): Promise<{ ok: true } | { ok: false; code: string }> {
   try {
@@ -24,7 +24,7 @@ const errText = (errors: Errors, code: string | null) => (code ? (Object.hasOwn(
 const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 
 /** Live region for an action's result: an error (alert) or a confirmation (status). */
-function Feedback({ error, done, errors }: { error: string | null; done: string | null; errors: Errors }) {
+export function Feedback({ error, done, errors }: { error: string | null; done: string | null; errors: Errors }) {
   const e = errText(errors, error);
   return (
     <div aria-live="polite">
@@ -42,7 +42,7 @@ function Feedback({ error, done, errors }: { error: string | null; done: string 
   );
 }
 
-function useAction() {
+export function useAction() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

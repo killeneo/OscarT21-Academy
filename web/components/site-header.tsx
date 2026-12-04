@@ -19,7 +19,7 @@ export function SiteHeader({ m, brand, lang }: Props) {
       <div className={styles.bar}>
         <a href={`/${lang}`} className={styles.logo}>
           <LogoMark className={styles.logoIcon} />
-          <span className={styles.brandName}>{brand}</span>
+          <span className={`${styles.brandName} wordmark`}>{brand}</span>
         </a>
         <nav aria-label={m.label} className={styles.nav}>
           <ul>

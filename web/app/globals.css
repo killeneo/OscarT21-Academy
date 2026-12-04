@@ -1,6 +1,6 @@
 /*
  * Design tokens: "Inclusive Tech / Trust & Growth".
- * Brand (YONMA-YON.UZ, from logo): royal blue #1D4F9E, navy #0F2A5C, light steel blue #7EA6E0, background #F4F6F9, silver #C9D0DA, steel graphite #212A38. Token names (--emerald, --teal, --gold) kept from the earlier palette.
+ * Brand (AYRA; palette from the logo): royal blue #1D4F9E, navy #0F2A5C, light steel blue #7EA6E0, background #F4F6F9, silver #C9D0DA, steel graphite #212A38. Token names (--emerald, --teal, --gold) kept from the earlier palette.
  * Contrast notes (WCAG 2.1 AA):
  *  - graphite text (#212a38) on bg / white / every tint >= 8:1.
  *  - muted text (#515d6e) on bg / white / tints >= 5:1.
@@ -57,6 +57,8 @@
   --header-h: 64px;
 
   --font-sans: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
+  /* Display face: AYRA wordmark only. Too wide for long Russian headings, which would break mid-word. */
+  --font-display: var(--font-unbounded), var(--font-sans);
 }
 
 * {
@@ -94,6 +96,13 @@ h2,
 h3 {
   line-height: 1.12;
   letter-spacing: -0.03em;
+}
+
+/* The AYRA wordmark next to the logo (header, app header, footer, auth pages). */
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 a {

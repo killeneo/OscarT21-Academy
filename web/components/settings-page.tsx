@@ -7,6 +7,9 @@ import { EMAIL_LOCALES } from "@/lib/notifications/kinds";
 import { notificationPreferences } from "@/lib/notifications/service";
 import { NotificationSettingsForm } from "./notification-forms";
 import { ChildrenEditor, SelfNeedsEditor, ServicesEditor, SpecialistNeedsEditor } from "./cabinet-forms";
+import { BadgesEditor } from "./badges-editor";
+import { EMPTY_BADGES } from "@/lib/profile/badges";
+import { getOwnBadges, listChildBadges } from "@/lib/profile/badges-service";
 import { getSelfNeeds, getSpecialistNeeds, listChildren, listServices } from "@/lib/cabinet/service";
 import { MAX_CHILDREN, MAX_SERVICES } from "@/lib/cabinet/validate";
 import { listCategories } from "@/lib/search/specialists";
@@ -38,6 +41,8 @@ async function Body({ lang }: { lang: Locale }) {
   const nf = new Intl.NumberFormat(localeNames[lang].numbers, { maximumFractionDigits: 0 });
   const children = selfRole === "parent" ? await listChildren(user.id) : null;
   const selfNeeds = selfRole === "individual" ? await getSelfNeeds(user.id) : null;
+  const ownBadges = selfRole === "individual" || selfRole === "specialist" ? await getOwnBadges(user.id) : null;
+  const childBadges = children && children.length > 0 ? await listChildBadges(user.id) : null;
   const dateFmt = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "long" });
   const childCategories = children ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
   const profileText = selfRole === "specialist" ? m.onboarding.specText : selfRole === "organization" ? m.onboarding.orgText : selfRole === "individual" ? s.individualText : s.parentText;
@@ -142,6 +147,23 @@ async function Body({ lang }: { lang: Locale }) {
             </section>
           ) : null}
 
+          {ownBadges && (selfRole === "individual" || selfRole === "specialist") ? (
+            <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-badges">
+              <h2 id="set-badges" className={cabinet.cardTitle}>
+                {m.badges.title}
+              </h2>
+              <p className={styles.cardIntro}>{m.badges.intro}</p>
+              <BadgesEditor
+                m={m.badges}
+                mode={selfRole}
+                initial={ownBadges}
+                consentAt={ownBadges.consentAt ? dateFmt.format(ownBadges.consentAt) : null}
+                url="/api/profile/badges"
+                errors={m.parent.errors}
+              />
+            </section>
+          ) : null}
+
           {children ? (
             <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-children">
               <h2 id="set-children" className={cabinet.cardTitle}>
@@ -149,6 +171,32 @@ async function Body({ lang }: { lang: Locale }) {
               </h2>
               <p className={styles.cardIntro}>{m.parent.children.intro}</p>
               <ChildrenEditor m={m.parent} items={children} categories={childCategories} currentYear={currentYear} max={MAX_CHILDREN} scheduleHref={`/${lang}/account`} />
+            </section>
+          ) : null}
+
+          {children && childBadges ? (
+            <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-child-badges">
+              <h2 id="set-child-badges" className={cabinet.cardTitle}>
+                {m.badges.childTitle}
+              </h2>
+              <p className={styles.cardIntro}>{m.badges.childIntro}</p>
+              {children.map((c) => {
+                const b = childBadges[c.id];
+                const title = c.label || m.parent.children.untitled;
+                return (
+                  <details key={c.id} id={`child-badges-${c.id}`} style={{ borderTop: "1px solid var(--line)", padding: "12px 0" }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 700, minHeight: 32 }}>{title}</summary>
+                    <BadgesEditor
+                      m={m.badges}
+                      mode="child"
+                      initial={b ?? EMPTY_BADGES}
+                      consentAt={b?.consentAt ? dateFmt.format(b.consentAt) : null}
+                      url={`/api/children/${c.id}/badges`}
+                      errors={m.parent.errors}
+                    />
+                  </details>
+                );
+              })}
             </section>
           ) : null}
 

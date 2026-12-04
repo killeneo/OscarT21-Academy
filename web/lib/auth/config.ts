@@ -9,6 +9,8 @@ export const DEFAULT_ROLE: SelfRole = "parent";
 export const CONSENT_VERSION = "2026-11-draft";
 /** Version of the separate consent an individual gives to keep notes about their needs (ADR 0011). */
 export const SELF_NEEDS_CONSENT_VERSION = "2026-12-draft";
+/** Version of the separate consent to keep profile badges about features and ways of communicating (ADR 0012). */
+export const BADGES_CONSENT_VERSION = "2026-12-draft";
 
 export function isSelfRole(value: unknown): value is SelfRole {
   return typeof value === "string" && (SELF_ROLES as readonly string[]).includes(value);

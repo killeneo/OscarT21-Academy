@@ -5,12 +5,12 @@ import { test } from "node:test";
 import { buildMessage, dataPayload, encodeHeader, parseFrom, smtpConfig } from "../lib/auth/smtp-message.ts";
 import { sendSmtp, SmtpError } from "../lib/auth/smtp.ts";
 
-const FROM = "YONMA-YON.UZ <no-reply@example.org>";
+const FROM = "AYRA <no-reply@example.org>";
 
 test("SMTP is configured only with a host and a valid sender; TLS is required except to this machine", () => {
   assert.equal(smtpConfig({}), null);
   assert.deepEqual(smtpConfig({ SMTP_HOST: "localhost", SMTP_PORT: "1025", MAIL_FROM: FROM }), {
-    host: "localhost", port: 1025, secure: false, user: null, password: null, fromAddress: "no-reply@example.org", fromName: "YONMA-YON.UZ", allowPlain: true,
+    host: "localhost", port: 1025, secure: false, user: null, password: null, fromAddress: "no-reply@example.org", fromName: "AYRA", allowPlain: true,
   });
   const prod = smtpConfig({ SMTP_HOST: "smtp.example.org", SMTP_PORT: "465", SMTP_USER: "u", SMTP_PASSWORD: "p", MAIL_FROM: "no-reply@example.org" });
   assert.equal(prod.secure, true, "465 means implicit TLS");

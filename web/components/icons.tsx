@@ -15,9 +15,9 @@ export function Sparkle(props: IconProps) {
   );
 }
 
-/** Brand logo: raster with transparent background (public/logo.png). Size it by height; width follows the aspect ratio. */
+/** Brand logo: raster with transparent background (public/logo-ayra.png). Size it by height; width follows the aspect ratio. */
 export function LogoMark({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <Image src="/logo.png" width={640} height={459} alt="" aria-hidden="true" priority className={className} style={{ width: "auto", ...style }} />;
+  return <Image src="/logo-ayra.png" width={689} height={512} alt="" aria-hidden="true" priority className={className} style={{ width: "auto", ...style }} />;
 }
 
 export function CheckIcon(props: IconProps) {

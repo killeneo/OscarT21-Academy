@@ -21,7 +21,7 @@ export default function NotFound() {
   const t = TEXT[lang];
   return (
     <>
-      <title>{`${t.title} — YONMA-YON.UZ`}</title>
+      <title>{`${t.title} — AYRA`}</title>
       <meta name="robots" content="noindex" />
       <a className="skip-link" href="#main">
         {t.skip}

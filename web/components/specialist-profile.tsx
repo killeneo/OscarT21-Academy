@@ -7,7 +7,9 @@ import { canReceiveRequests, openRequestId } from "@/lib/requests/service";
 import { getPublicSchedule, getSpecialistProfile, listCategories, type SpecialistProfile } from "@/lib/search/specialists";
 import { after } from "next/server";
 import { isFavorite, listServices, recordView } from "@/lib/cabinet/service";
+import { profileBadges } from "@/lib/profile/badges-service";
 import { AppHeader } from "./app-header";
+import { BadgeList } from "./badge-list";
 import { FavoriteButton } from "./cabinet-forms";
 import { ComplaintButton } from "./complaint-dialog";
 import { DocumentTitle } from "./document-title";
@@ -58,10 +60,12 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
   const openId = isParent && receivable ? await openRequestId(user.id, p.id) : null;
   const categories = isParent && receivable && !openId && !unverifiedEmail ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
 
-  const [services, favorite, schedule] = await Promise.all([
+  // Badges only when the specialist chose "show badges in my profile" (ADR 0012).
+  const [services, favorite, schedule, badges] = await Promise.all([
     listServices(p.id),
     isParent && !p.isOwn ? isFavorite(user.id, p.id) : Promise.resolve(false),
     getPublicSchedule(p.id),
+    profileBadges(p.id),
   ]);
   // The parent's private viewing history (module 4), written after the page is sent.
   if (isParent && p.isPublished) {
@@ -126,6 +130,7 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
                   <p className={styles.bio}>{p.education}</p>
                 </>
               ) : null}
+              {badges ? <BadgeList m={m.badges} badges={badges} title={m.badges.profileTitle} /> : null}
               <p className={cabinet.note}>{p.verified ? pm.verifiedNote : pm.notVerifiedNote}</p>
             </section>
 

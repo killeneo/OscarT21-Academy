@@ -19,8 +19,8 @@ export function SiteFooter({ m, brand, lang, langLabel }: Props) {
       <div className={styles.footerInner}>
         <div>
           <a href={`/${lang}`} className={styles.brand}>
-            <LogoMark style={{ height: 34 }} />
-            {brand}
+            <LogoMark style={{ height: 56 }} />
+            <span className="wordmark">{brand}</span>
           </a>
           <p className={styles.about}>{m.about}</p>
         </div>
