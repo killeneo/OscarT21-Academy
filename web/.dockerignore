@@ -1,0 +1,12 @@
+# Keep the build context small and free of secrets and private uploads.
+node_modules
+.next
+.data
+.env*
+!.env.example
+*.log
+*.tsbuildinfo
+coverage
+tests
+Dockerfile
+.dockerignore

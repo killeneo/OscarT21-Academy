@@ -1,0 +1,31 @@
+# HTTPS reverse proxy in front of the app. Caddy obtains and renews Let's Encrypt certificates by itself once DNS of
+# SITE_DOMAIN points at this server and ports 80/443 are open. Security headers (CSP, HSTS, ...) come from the app.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	# The app accepts files up to 10 MB (documents, chat attachments); this stops larger bodies at the edge.
+	request_body {
+		max_size 20MB
+	}
+
+	reverse_proxy app:3000 {
+		# Overwrite (never append) the client address: the app trusts only this header (TRUSTED_IP_HEADER=x-real-ip).
+		header_up X-Real-IP {remote_host}
+	}
+
+	log {
+		output stdout
+		# Links in e-mails carry one-time tokens in the query string (?token=...), and cookies hold sessions:
+		# neither may reach the logs.
+		format filter {
+			request>uri regexp "\?.*$" "?[redacted]"
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+			resp_headers>Set-Cookie delete
+		}
+	}
+}

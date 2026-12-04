@@ -7,3 +7,6 @@ out/
 *.log
 .DS_Store
 coverage/
+!deploy/.env.production.example
+# production backups (personal data)
+backups/

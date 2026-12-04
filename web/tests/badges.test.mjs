@@ -1,0 +1,49 @@
+// Unit tests for profile badges (ADR 0012): fixed lists, consent for health-related groups, no roles for a child.
+// Run: npm test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BADGE_COMMUNICATION, BADGE_FEATURES, BADGE_ROLES, isEmpty, parseBadges } from "../lib/profile/badges.ts";
+import { ru } from "../lib/i18n/ru.ts";
+import { en } from "../lib/i18n/en.ts";
+import { uz } from "../lib/i18n/uz.ts";
+import { uzCyrl } from "../lib/i18n/uz-cyrl.ts";
+import { kaa } from "../lib/i18n/kaa.ts";
+
+test("only slugs from the fixed lists are accepted; deduplicated in list order", () => {
+  const r = parseBadges({ features: ["vision", "mobility", "vision"], communication: ["sign"], roles: ["mentor"], consent: true }, { forChild: false });
+  assert.deepEqual(r, { features: ["mobility", "vision"], communication: ["sign"], roles: ["mentor"], showInProfile: false, consent: true });
+  assert.equal(parseBadges({ features: ["diagnosis_x"], consent: true }, { forChild: false }), null);
+  assert.equal(parseBadges({ roles: "tutor" }, { forChild: false }), null);
+  assert.equal(parseBadges(null, { forChild: false }), null);
+  assert.equal(parseBadges({ features: [...BADGE_FEATURES, "mobility"], consent: true }, { forChild: false }), null);
+});
+
+test("features and ways of communicating need the separate consent; roles do not", () => {
+  assert.equal(parseBadges({ features: ["autism"] }, { forChild: false }), null);
+  assert.equal(parseBadges({ communication: ["braille"], consent: false }, { forChild: false }), null);
+  assert.deepEqual(parseBadges({ roles: ["volunteer"] }, { forChild: false })?.roles, ["volunteer"]);
+});
+
+test("show in profile is off unless explicitly true", () => {
+  assert.equal(parseBadges({ roles: ["tutor"] }, { forChild: false })?.showInProfile, false);
+  assert.equal(parseBadges({ roles: ["tutor"], showInProfile: true }, { forChild: false })?.showInProfile, true);
+  assert.equal(parseBadges({ roles: ["tutor"], showInProfile: "yes" }, { forChild: false }), null);
+});
+
+test("a child has no professional roles", () => {
+  assert.equal(parseBadges({ roles: ["expert"] }, { forChild: true }), null);
+  assert.deepEqual(parseBadges({ features: ["speech"], consent: true }, { forChild: true })?.features, ["speech"]);
+});
+
+test("isEmpty", () => {
+  assert.ok(isEmpty({ features: [], communication: [], roles: [] }));
+  assert.equal(isEmpty({ features: [], communication: [], roles: ["tutor"] }), false);
+});
+
+test("every badge has a name in every language", () => {
+  for (const [loc, m] of Object.entries({ ru, en, uz, uzCyrl, kaa })) {
+    for (const [group, list] of [["features", BADGE_FEATURES], ["communication", BADGE_COMMUNICATION], ["roles", BADGE_ROLES]]) {
+      for (const slug of list) assert.ok(m.badges.options[group][slug]?.name, `${loc}.${group}.${slug}`);
+    }
+  }
+});

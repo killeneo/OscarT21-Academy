@@ -1,0 +1,102 @@
+.intro {
+  margin: 12px 0;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.none {
+  margin-top: 12px;
+  color: var(--ink-muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-weight: 800;
+  border-radius: 6px;
+}
+
+.scroll {
+  max-height: 480px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.table {
+  width: 100%;
+  min-width: 420px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 4px;
+  background: var(--tint-sand);
+  border-bottom: 1px solid var(--line);
+}
+
+.table tbody th {
+  width: 56px;
+  padding: 0 8px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.table tbody th.halfHour {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.cell {
+  height: 26px;
+  font-weight: 800;
+  border-left: 1px solid var(--white);
+  border-top: 1px solid var(--white);
+}
+
+/* Free = solid green with a tick; busy = hatched grey with a cross; not working = empty. */
+.free {
+  color: var(--white);
+  background: var(--success);
+}
+
+.busy {
+  color: var(--ink);
+  background: repeating-linear-gradient(45deg, var(--tint-gold), var(--tint-gold) 4px, var(--line) 4px, var(--line) 8px);
+}
+
+.off {
+  color: var(--ink-muted);
+  background: var(--white);
+}
+
+.legend .off {
+  border: 1.5px solid var(--line-control);
+}

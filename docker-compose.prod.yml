@@ -1,0 +1,126 @@
+# Production stack for one VPS: PostgreSQL, migrations, the web app, Caddy (HTTPS) and nightly backups.
+# Step-by-step guide: docs/deploy-vps.md. Settings and secrets: copy deploy/.env.production.example to .env
+# (next to this file, never committed), fill it in, then:
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Only Caddy publishes ports (80, 443). The database and the app are reachable only inside the private network.
+
+x-app-env: &app-env
+  NODE_ENV: production
+  NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN in .env}
+  DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/platform
+  # Caddy overwrites X-Real-IP with the real client address (deploy/Caddyfile), so rate limits can trust it.
+  TRUSTED_IP_HEADER: x-real-ip
+  DOCUMENT_STORAGE_DIR: /data/documents
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_SECURE: ${SMTP_SECURE:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+  TRANSLATION_PROVIDER: ${TRANSLATION_PROVIDER:-}
+  YANDEX_TRANSLATE_API_KEY: ${YANDEX_TRANSLATE_API_KEY:-}
+  YANDEX_FOLDER_ID: ${YANDEX_FOLDER_ID:-}
+  TRANSLATION_DAILY_LIMIT: ${TRANSLATION_DAILY_LIMIT:-}
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: platform
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d platform"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  # Applies new SQL migrations, then exits. The app starts only after it succeeded.
+  migrate:
+    build: &app-build
+      context: ./web
+      args:
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN in .env}
+    image: platform-web:latest
+    command: ["node", "scripts/migrate.mjs"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    networks: [internal]
+
+  app:
+    build: *app-build
+    image: platform-web:latest
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - documents:/data/documents
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal, edge]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [edge]
+
+  # Nightly database dump + archive of private documents into ${BACKUP_DIR}; old copies are pruned.
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: app
+      PGDATABASE: platform
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${TZ:-Asia/Tashkent}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - documents:/documents:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+
+volumes:
+  db_data:
+  documents:
+  caddy_data:
+  caddy_config:
+
+networks:
+  # No route to the internet from the database or the backup job.
+  internal:
+    internal: true
+  edge:
