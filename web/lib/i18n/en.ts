@@ -41,7 +41,7 @@ export const en: Messages = {
     popular: { speech_therapist: "Speech therapist", tutor: "Tutor", psychologist: "Psychologist", defectologist: "Defectologist", aba: "ABA therapy" },
     becomeSpecialist: "Become a specialist",
     chooseLearning: "Choose a course",
-    imageLabel: "Illustration: a tutor explains a lesson to a child on a laptop.",
+    imageLabel: "Photo: two young people study together at a laptop; one explains, the other listens with a smile.",
     badges: {
       verify: { title: "Document checks", text: "manually, by a moderator" },
       certs: { title: "Certificates", text: "verified by QR code" },

@@ -42,7 +42,7 @@ export const uzCyrl: Messages = {
     popular: { speech_therapist: "Логопед", tutor: "Тютор", psychologist: "Психолог", defectologist: "Дефектолог", aba: "ABA-терапия" },
     becomeSpecialist: "Мутахассис бўлиш",
     chooseLearning: "Ўқишни танлаш",
-    imageLabel: "Тасвир: репетитор ноутбукда болага дарсни тушунтирмоқда.",
+    imageLabel: "Сурат: икки йигит ноутбук ёнида бирга шуғулланмоқда — бири тушунтиради, иккинчиси жилмайиб тинглайди.",
     badges: {
       verify: { title: "Ҳужжатлар текшируви", text: "модератор қўлда текширади" },
       certs: { title: "Сертификатлар", text: "QR-код орқали текширилади" },
