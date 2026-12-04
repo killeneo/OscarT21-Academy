@@ -20,7 +20,8 @@ function loopbackRedirects() {
     {
       source: "/:path*",
       has: [{ type: "host" as const, value: "(?:localhost|127\\.0\\.0\\.1)" }],
-      missing: [{ type: "host" as const, value: site.hostname.replace(/\./g, "\\.") }],
+      // Fixed patterns: the hostname is one of the two checked above, so nothing from the environment enters the regex.
+      missing: [{ type: "host" as const, value: site.hostname === "localhost" ? "localhost" : "127\\.0\\.0\\.1" }],
       destination: `${site.origin}/:path*`,
       permanent: false,
     },
