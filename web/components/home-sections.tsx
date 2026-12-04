@@ -1,5 +1,5 @@
 import Image from "next/image";
-import heroImage from "@/public/images/hero-tutor.webp";
+import heroImage from "@/public/images/hero-students.webp";
 import type { Messages } from "@/lib/i18n";
 import {
   ArrowIcon,

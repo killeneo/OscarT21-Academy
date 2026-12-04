@@ -269,17 +269,47 @@ a.btnOutline:hover {
 
 .heroVisual {
   position: relative;
+  isolation: isolate;
   justify-self: center;
   /* Landscape picture: height = width x 941/1672, kept below the available height (minus room for the cards). */
   width: min(100%, 720px, calc((var(--avail) - 48px) * 1.777));
   aspect-ratio: 1672 / 941;
 }
 
+/* Decorative backdrop: a soft brand-blue card offset behind the photo, plus a dotted accent in the corner. */
+.heroVisual::before,
+.heroVisual::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.heroVisual::before {
+  inset: 10% -5% -9% 9%;
+  border-radius: 32px;
+  background: linear-gradient(135deg, rgba(126, 166, 224, 0.55), rgba(29, 79, 158, 0.28));
+}
+
+.heroVisual::after {
+  top: -6%;
+  right: -3%;
+  width: 22%;
+  aspect-ratio: 1;
+  background-image: radial-gradient(rgba(29, 79, 158, 0.35) 2px, transparent 2.5px);
+  background-size: 14px 14px;
+}
+
 .heroScene {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  border-radius: 28px;
+  box-shadow:
+    0 24px 60px rgba(15, 42, 92, 0.18),
+    0 6px 16px rgba(15, 42, 92, 0.08);
+  outline: 6px solid var(--white);
 }
 
 .badges {
@@ -306,19 +336,19 @@ a.btnOutline:hover {
 }
 
 .badgeOne {
-  top: -4%;
-  left: 0;
+  top: 8%;
+  left: -6%;
 }
 
 .badgeTwo {
-  bottom: -8%;
-  right: 0;
+  bottom: -12%;
+  right: -5%;
   animation-delay: -2s;
 }
 
 .badgeThree {
-  bottom: -8%;
-  left: 0;
+  bottom: -12%;
+  left: -3%;
   animation-delay: -4s;
 }
 
@@ -1573,4 +1603,17 @@ a.btnOutline:hover {
 
 
 
+}
+
+/* Stacked layout: a smaller frame so the photo keeps its weight on narrow screens. */
+@media (max-width: 900px) {
+  .heroScene {
+    border-radius: 20px;
+    outline-width: 4px;
+  }
+
+  .heroVisual::before {
+    inset: 5% -3% -5% 5%;
+    border-radius: 24px;
+  }
 }

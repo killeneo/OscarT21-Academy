@@ -40,7 +40,7 @@ export const ru = {
     popular: { speech_therapist: "Логопед", tutor: "Тьютор", psychologist: "Психолог", defectologist: "Дефектолог", aba: "ABA-терапия" },
     becomeSpecialist: "Стать специалистом",
     chooseLearning: "Выбрать обучение",
-    imageLabel: "Иллюстрация: репетитор объясняет ребёнку урок на ноутбуке.",
+    imageLabel: "Фото: двое молодых людей занимаются вместе за ноутбуком — один объясняет, другой с улыбкой слушает.",
     badges: {
       verify: { title: "Проверка документов", text: "вручную, модератором" },
       certs: { title: "Сертификаты", text: "с проверкой по QR-коду" },

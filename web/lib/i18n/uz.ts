@@ -42,7 +42,7 @@ export const uz: Messages = {
     popular: { speech_therapist: "Logoped", tutor: "Tyutor", psychologist: "Psixolog", defectologist: "Defektolog", aba: "ABA-terapiya" },
     becomeSpecialist: "Mutaxassis bóliş",
     chooseLearning: "Óqişni tanlaş",
-    imageLabel: "Tasvir: repetitor noutbukda bolaga darsni tuşuntirmoqda.",
+    imageLabel: "Surat: ikki yigit noutbuk yonida birga şuǵullanmoqda — biri tuşuntiradi, ikkinçisi jilmayib tinglaydi.",
     badges: {
       verify: { title: "Hujjatlar tekşiruvi", text: "moderator qólda tekşiradi" },
       certs: { title: "Sertifikatlar", text: "QR-kod orqali tekşiriladi" },

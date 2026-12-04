@@ -42,7 +42,7 @@ export const kaa: Messages = {
     popular: { speech_therapist: "Logoped", tutor: "Tyutor", psychologist: "Psixolog", defectologist: "Defektolog", aba: "ABA-terapiya" },
     becomeSpecialist: "Mutaxassis bolıw",
     chooseLearning: "Oqıwdı tańlaw",
-    imageLabel: "Súwret: repetitor noutbukta balaǵa sabaqtı túsindirip atır.",
+    imageLabel: "Súwret: eki jigit noutbuk qasında birge shuǵıllanıp atır — biri túsindiredi, ekinshisi kúlimsirep tıńlaydı.",
     badges: {
       verify: { title: "Hújjetlerdi tekseriw", text: "moderator qolda tekseredi" },
       certs: { title: "Sertifikatlar", text: "QR-kod arqalı tekseriledi" },
