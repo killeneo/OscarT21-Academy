@@ -14,8 +14,6 @@ export const kaa: Messages = {
   },
   beta: {
     badge: "Beta",
-    text: "Sayt islep shıǵıw hám beta-test basqıshında.",
-    note: "Onı jaqsılawǵa járdem bergenińiz ushın raxmet!",
     close: "Xabarnamanı jabıw",
     label: "Beta-versiya haqqında xabarnama",
   },

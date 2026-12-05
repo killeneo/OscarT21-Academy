@@ -14,8 +14,6 @@ export const uz: Messages = {
   },
   beta: {
     badge: "Beta",
-    text: "Sayt işlab çiqiş va beta-test bosqiçida.",
-    note: "Uni yaxşilaşga yordam berayotganińiz uçun rahmat!",
     close: "Xabarnomani yopiş",
     label: "Beta-versiya haqida xabarnoma",
   },
