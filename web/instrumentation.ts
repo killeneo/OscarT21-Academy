@@ -4,6 +4,9 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { siteUrlProblem } = await import("./lib/site");
+  const siteProblem = siteUrlProblem();
+  if (siteProblem) console.error(`[config] ${siteProblem}.`);
   const { ipSource } = await import("./lib/auth/client-ip");
   try {
     ipSource();

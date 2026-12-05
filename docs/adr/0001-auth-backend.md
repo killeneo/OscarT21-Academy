@@ -63,8 +63,10 @@ dependency (`pg`).
 ## Consequences / open items
 
 - **E-mail verification and password reset** are implemented with single-use, expiring tokens (SHA-256 stored,
-  24 h / 1 h; earlier reset links stay valid until one is used, then all die). The token is removed from the address
-  bar once the page has read it. Mail work runs after the response (`after()`), so timing does not reveal accounts.
+  24 h / 1 h; earlier reset links stay valid until one is used, then all die). Links carry the token in the URL
+  fragment (`#token=…`, since 2026-12-05, audit R-04), so it never reaches server or proxy logs; the page reads it in
+  the browser, keeps it in this tab's `sessionStorage` and removes it from the address bar. Mail work runs after
+  the response (`after()`), so timing does not reveal accounts.
   Mail goes out over **SMTP** (`web/lib/auth/smtp.ts`, no dependency) when `SMTP_HOST` is set: TLS is required
   (465 implicit or STARTTLS) except to a host on the same machine, certificates are verified, and neither the
   message, the recipient nor the provider's reply text is logged. In development Mailpit (`docker-compose.dev.yml`)
