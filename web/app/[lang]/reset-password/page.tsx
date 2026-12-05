@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { TokenPage } from "@/components/recovery-pages";
 import { getMessages, hasLocale } from "@/lib/i18n";
 
-// The reset token travels in the URL: keep it out of search engines and out of Referer headers.
+// The reset link carries a token (in the fragment; older links in the query): no indexing, no Referer.
 export async function generateMetadata({ params }: PageProps<"/[lang]/reset-password">): Promise<Metadata> {
   const { lang } = await params;
   if (!hasLocale(lang)) return {};
@@ -11,8 +11,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/reset-pass
   return { title: `${m["recovery"]["resetTitle"]} — ${m.common.brand}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
-export default async function Page({ params, searchParams }: PageProps<"/[lang]/reset-password">) {
+export default async function Page({ params }: PageProps<"/[lang]/reset-password">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
-  return <TokenPage lang={lang} searchParams={searchParams} kind="reset" />;
+  return <TokenPage lang={lang} kind="reset" />;
 }

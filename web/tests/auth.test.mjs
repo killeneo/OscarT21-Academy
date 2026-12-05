@@ -179,3 +179,22 @@ test("Telegram return: #tgAuthResult is decoded from base64url JSON, UTF-8 names
   assert.equal(url.searchParams.get("origin"), "https://example.org");
   assert.equal(url.searchParams.get("return_to"), "https://example.org/ru/telegram?mode=login");
 });
+
+test("R-06: a production build without NEXT_PUBLIC_SITE_URL reports the problem; development does not", async () => {
+  const { siteUrlProblem } = await import("../lib/site.ts");
+  const saved = { node: process.env.NODE_ENV, url: process.env.NEXT_PUBLIC_SITE_URL };
+  try {
+    process.env.NODE_ENV = "production";
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    assert.match(siteUrlProblem() ?? "", /NEXT_PUBLIC_SITE_URL/);
+    process.env.NEXT_PUBLIC_SITE_URL = "https://example.org";
+    assert.equal(siteUrlProblem(), null);
+    process.env.NODE_ENV = "development";
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    assert.equal(siteUrlProblem(), null);
+  } finally {
+    process.env.NODE_ENV = saved.node;
+    if (saved.url === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = saved.url;
+  }
+});

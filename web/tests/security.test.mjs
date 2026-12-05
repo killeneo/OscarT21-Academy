@@ -184,7 +184,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
   });
 
   describe("CSRF / origin checks", () => {
-    const routes = ["/api/auth/login", "/api/auth/register", "/api/auth/register/complete", "/api/auth/logout", "/api/auth/password/forgot", "/api/auth/password/reset", "/api/auth/verify/confirm", "/api/auth/verify/request", "/api/auth/password/change", "/api/profile/onboarding", "/api/profile/account", "/api/auth/telegram"];
+    const routes = ["/api/auth/login", "/api/auth/register", "/api/auth/register/complete", "/api/auth/register/peek", "/api/auth/logout", "/api/auth/password/forgot", "/api/auth/password/reset", "/api/auth/verify/confirm", "/api/auth/verify/request", "/api/auth/password/change", "/api/profile/onboarding", "/api/profile/account", "/api/auth/telegram"];
     for (const route of routes) {
       test(`${route}: no Origin or a foreign Origin is refused`, async () => {
         const none = await post(route, { email: "a@b.co", password: "x" }, { origin: null });
@@ -320,6 +320,12 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     test("the sign-up link is single use, expires, and is the only source of the e-mail", async () => {
       const email = uniq();
       const token = await signupToken(email);
+      // The page learns the address from the link (token sent in a POST body), without using the link up.
+      const peek = await post("/api/auth/register/peek", { token });
+      assert.equal(peek.status, 200, peek.text);
+      assert.equal(peek.json.email, email);
+      assert.equal((await post("/api/auth/register/peek", { token: "nope" })).json?.error?.code, "invalid_token");
+      assert.equal((await fetch(`${BASE}/api/auth/register/peek`, { method: "GET" })).status, 405);
       const done = await post("/api/auth/register/complete", { token, password: PASSWORD, role: "specialist", consent: true, email: `other-${email}` });
       assert.equal(done.status, 201, done.text);
       assert.equal(done.json.user.email, email);
