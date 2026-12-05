@@ -1,57 +1,91 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { parseTelegramResult } from "@/lib/auth/telegram-result";
 import type { Messages } from "@/lib/i18n";
-import type { Role } from "./auth-form";
+import { TelegramLogo, type Role } from "./auth-form";
 import styles from "./auth.module.css";
-import { TelegramLogin } from "./telegram-login";
 
 type Props = {
   mode: "login" | "register";
   lang: string;
   role: Role;
   next?: string;
-  botUsername: string;
+  /** Telegram's own sign-in page (oauth.telegram.org); it sends the browser back here with #tgAuthResult=…. */
+  authUrl: string;
   m: Messages["auth"];
   consent: Messages["consent"];
 };
 
+/** Consent given on this page survives the round trip to Telegram only in this tab; a link cannot set it. */
+const CONSENT_KEY = "telegramConsent";
+
 /**
- * Telegram sign-in on its own page. The widget is a third-party script with full access to the page, so it is
- * kept away from the login and sign-up forms (no password field here), and the CSP allows telegram.org only on
- * this route. Consent for a new account is given here.
+ * Telegram sign-in without Telegram's script: the button goes to Telegram's sign-in page, which returns here with
+ * the signed data in the fragment. The data is posted to our API, which checks the signature with the bot token.
  */
-export function TelegramPanel({ mode, lang, role, next, botUsername, m, consent }: Props) {
+export function TelegramPanel({ mode, lang, role, next, authUrl, m, consent }: Props) {
   const router = useRouter();
   const uid = useId();
   const [consentChecked, setConsentChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const started = useRef(false);
   const isRegister = mode === "register";
-  const errorText = error ? (m.errors[error as keyof typeof m.errors] ?? m.errors.server_error) : null;
+  const errorText = error ? (Object.hasOwn(m.errors, error) ? m.errors[error as keyof typeof m.errors] : m.errors.server_error) : null;
 
-  async function onAuth(user: Record<string, unknown>) {
-    if (isRegister && !consentChecked) return setError("consent_required");
-    setPending(true);
-    setError(null);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const result = parseTelegramResult(window.location.hash);
+    let consented = false;
     try {
-      const res = await fetch("/api/auth/telegram", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ auth: user, role: isRegister ? role : "parent", consent: isRegister && consentChecked }),
-      });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code?: string } } | null;
-      if (res.ok && data?.ok) {
-        router.replace(isRegister ? `/${lang}/onboarding` : (next ?? `/${lang}`));
-        router.refresh();
-        return;
-      }
-      setError(data?.error?.code ?? "server_error");
+      consented = sessionStorage.getItem(CONSENT_KEY) === "1";
+      sessionStorage.removeItem(CONSENT_KEY);
     } catch {
-      setError("network");
-    } finally {
+      // Storage blocked: a new account then cannot be created here, signing in still works.
+    }
+    if (!result.found) return;
+    // Drop the login data from the address bar and history.
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+
+    async function submit(auth: Record<string, unknown> | null) {
+      if (!auth) return setError("telegram_invalid");
+      setPending(true);
+      try {
+        const res = await fetch("/api/auth/telegram", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ auth, role: isRegister ? role : "parent", consent: isRegister && consented }),
+        });
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code?: string } } | null;
+        if (res.ok && data?.ok) {
+          router.replace(isRegister ? `/${lang}/onboarding` : (next ?? `/${lang}`));
+          router.refresh();
+          return;
+        }
+        setError(data?.error?.code ?? "server_error");
+      } catch {
+        setError("network");
+      }
       setPending(false);
+    }
+    void submit(result.data);
+  }, [isRegister, lang, next, role, router]);
+
+  function onStart(event: MouseEvent<HTMLAnchorElement>) {
+    if (pending) return event.preventDefault();
+    if (isRegister && !consentChecked) {
+      event.preventDefault();
+      setError("consent_required");
+      return;
+    }
+    try {
+      if (isRegister) sessionStorage.setItem(CONSENT_KEY, "1");
+      else sessionStorage.removeItem(CONSENT_KEY);
+    } catch {
+      // See above.
     }
   }
 
@@ -62,9 +96,10 @@ export function TelegramPanel({ mode, lang, role, next, botUsername, m, consent 
   return (
     <>
       <div aria-live="polite">
-        {errorText ? (
-          <p className={styles.alert}>
-            {errorText}
+        {errorText ? <p className={styles.alert}>{errorText}</p> : null}
+        {pending ? (
+          <p className={styles.notice} role="status">
+            {m.submitting}
           </p>
         ) : null}
       </div>
@@ -82,8 +117,11 @@ export function TelegramPanel({ mode, lang, role, next, botUsername, m, consent 
         </div>
       ) : null}
 
-      <div className={styles.telegramBox} aria-busy={pending}>
-        <TelegramLogin botUsername={botUsername} lang={lang} onAuth={(user) => void onAuth(user)} />
+      <div className={styles.socials}>
+        <a className={styles.social} href={authUrl} onClick={onStart} aria-disabled={pending || undefined}>
+          <TelegramLogo />
+          {m.telegram}
+        </a>
       </div>
 
       <p className={styles.switch}>

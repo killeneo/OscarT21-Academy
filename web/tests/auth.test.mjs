@@ -158,3 +158,24 @@ test("google linking by e-mail: only Google-owned domains", () => {
     assert.equal(isGoogleOwnedEmail(e), false, e);
   }
 });
+
+test("Telegram return: #tgAuthResult is decoded from base64url JSON, UTF-8 names included", async () => {
+  const { parseTelegramResult, telegramAuthUrl } = await import("../lib/auth/telegram-result.ts");
+  const data = { id: 42, first_name: "Анна", auth_date: 1700000000, hash: "a".repeat(64) };
+  const b64url = Buffer.from(JSON.stringify(data), "utf8").toString("base64url");
+  assert.deepEqual(parseTelegramResult(`#tgAuthResult=${b64url}`), { found: true, data });
+  // Standard base64 with padding and a marker after other fragment parts are accepted too.
+  assert.deepEqual(parseTelegramResult(`#x=1&tgAuthResult=${Buffer.from(JSON.stringify(data)).toString("base64")}`), { found: true, data });
+  assert.deepEqual(parseTelegramResult(""), { found: false });
+  assert.deepEqual(parseTelegramResult("#token=abc"), { found: false });
+  assert.deepEqual(parseTelegramResult("#tgAuthResult=false"), { found: true, data: null });
+  assert.deepEqual(parseTelegramResult(`#tgAuthResult=${Buffer.from("[1,2]").toString("base64url")}`), { found: true, data: null });
+  assert.deepEqual(parseTelegramResult(`#tgAuthResult=${"A".repeat(5000)}`), { found: true, data: null });
+
+  const url = new URL(telegramAuthUrl("123456", "https://example.org", "https://example.org/ru/telegram?mode=login", "ru"));
+  assert.equal(url.origin, "https://oauth.telegram.org");
+  assert.equal(url.pathname, "/auth");
+  assert.equal(url.searchParams.get("bot_id"), "123456");
+  assert.equal(url.searchParams.get("origin"), "https://example.org");
+  assert.equal(url.searchParams.get("return_to"), "https://example.org/ru/telegram?mode=login");
+});
