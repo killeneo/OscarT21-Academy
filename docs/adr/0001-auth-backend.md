@@ -31,9 +31,13 @@ dependency (`pg`).
   then `503`), so bursts cannot exhaust memory or the libuv pool.
 - **Google:** authorization code flow with PKCE and `state` (`__Host-` cookie in production); profile is read from the
   OpenID userinfo endpoint over TLS. Sign-up consent travels only through a same-origin form POST, never a link.
-- **Telegram:** Login Widget payload verified with HMAC-SHA256 (key = SHA-256 of the bot token), `auth_date` freshness
-  window of 5 minutes and replay protection. The widget (third-party script) runs only on `/[lang]/telegram`, a page
-  without password fields; the CSP allows `telegram.org` only there.
+- **Telegram:** login payload verified with HMAC-SHA256 (key = SHA-256 of the bot token), `auth_date` freshness
+  window of 5 minutes and replay protection. Since 2026-12-05 (audit R-03) no Telegram script runs on our origin: the
+  button links to Telegram's sign-in page (`oauth.telegram.org/auth?bot_id=…&origin=…&return_to=…`, bot id = the
+  number before `:` in the token), which returns to `/[lang]/telegram#tgAuthResult=<base64url JSON>`; the page posts
+  that to `/api/auth/telegram`. Consent for a new account is ticked before leaving and kept in `sessionStorage`, so a
+  crafted link cannot give it. Telegram's newer OpenID Connect flow (client id/secret from BotFather, signed ID token)
+  is an option to revisit if the legacy flow is withdrawn.
 - **Account linking:** a verified Google email is linked to an existing account by email only for Google-owned
   domains (`gmail.com`, `googlemail.com`); other domains can change hands when they expire, so those users sign in
   with their password. Linking always ends the account's sessions and remembered devices. If the account was never

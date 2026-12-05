@@ -44,8 +44,10 @@ export function googleConfig() {
 export function telegramConfig() {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const botUsername = process.env.TELEGRAM_BOT_USERNAME;
-  if (!botToken || !botUsername) return null;
-  return { botToken, botUsername };
+  // The bot id is the number before ":" in the token; it is public (Telegram's sign-in page shows it in its URL).
+  const botId = botToken?.split(":")[0] ?? "";
+  if (!botToken || !botUsername || !/^\d{1,20}$/.test(botId)) return null;
+  return { botToken, botUsername, botId };
 }
 
 /** Which providers are configured, safe to pass to client components (no secrets). */

@@ -35,7 +35,7 @@ function GoogleLogo() {
   );
 }
 
-function TelegramLogo() {
+export function TelegramLogo() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <circle cx="12" cy="12" r="12" fill="#229ED9" />
@@ -253,7 +253,7 @@ export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, in
           </a>
         )}
 
-        {/* Telegram's widget is a third-party script, so it lives on its own page without password fields. */}
+        {/* Telegram sign-in starts on its own page (consent for new accounts, the return from Telegram). */}
         {telegramBot ? (
           <a className={styles.social} href={`/${lang}/telegram?${telegramParams.toString()}`}>
             <TelegramLogo />

@@ -42,18 +42,18 @@ function siteHost(): string[] {
  * per-request nonce is not possible: 'unsafe-inline' is kept for scripts. The policy still blocks the things
  * that matter most: foreign script hosts, plugins (object-src), clickjacking (frame-ancestors), <base> hijacking
  * and form posts to other sites (Google's sign-in page is the one allowed form redirect).
- * No third-party script runs on regular pages. Telegram's login widget (script, iframe, popup) is allowed only on
- * /[lang]/telegram, a page without password fields. Dev needs eval + websockets for hot reload.
+ * No third-party script runs on any page: Telegram sign-in is a plain link to Telegram's own sign-in page, which
+ * sends the browser back with the signed data in the fragment. Dev needs eval + websockets for hot reload.
  */
-function buildCsp({ telegram }: { telegram: boolean }) {
+function buildCsp() {
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${telegram ? " https://telegram.org" : ""}${dev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob:${telegram ? " https://telegram.org https://t.me" : ""}`,
+    "img-src 'self' data: blob:",
     "font-src 'self' data:",
     `connect-src 'self'${dev ? " ws: wss:" : ""}`,
-    `frame-src ${telegram ? "https://oauth.telegram.org" : "'none'"}`,
+    "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'self'",
     // The Google sign-up form posts to our own route, which redirects to Google; form-action also covers that hop.
@@ -64,7 +64,7 @@ function buildCsp({ telegram }: { telegram: boolean }) {
 }
 
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: buildCsp({ telegram: false }) },
+  { key: "Content-Security-Policy", value: buildCsp() },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
@@ -83,7 +83,7 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // Dev only: lets the site be opened from a phone or another PC on the home network; without this the
   // dev server blocks its own scripts for such hosts and the page never becomes interactive.
-  // The host of NEXT_PUBLIC_SITE_URL is allowed too, so an HTTPS tunnel (needed for Telegram's login widget) works.
+  // The host of NEXT_PUBLIC_SITE_URL is allowed too, so an HTTPS tunnel (needed for Telegram sign-in) works.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.local", ...siteHost()],
   // Every language has its own page; the bare root goes to the default locale.
   async redirects() {
@@ -92,15 +92,6 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Later entries override earlier ones for the same header key.
-      {
-        source: "/:lang/telegram",
-        headers: [
-          { key: "Content-Security-Policy", value: buildCsp({ telegram: true }) },
-          // The Telegram login popup must be able to talk back to this window.
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
-        ],
-      },
       // Uploaded qualification documents: even if a browser renders one instead of downloading it, nothing in it may
       // run (no scripts, no forms, own origin).
       {

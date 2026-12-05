@@ -155,21 +155,19 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     test("CSP does not allow arbitrary script hosts or eval in the policy's script-src (prod)", async () => {
       const csp = (await fetch(`${BASE}/ru`)).headers.get("content-security-policy") ?? "";
       const script = csp.split(";").map((s) => s.trim()).find((s) => s.startsWith("script-src")) ?? "";
-      assert.doesNotMatch(script, /\*|https?:\/\/(?!telegram\.org)/);
+      assert.doesNotMatch(script, /\*|https?:\/\//);
     });
 
-    test("no third-party script on the login and sign-up pages; Telegram only on its own page", async () => {
-      for (const p of ["/ru/login", "/ru/register"]) {
+    test("no third-party script on any sign-in page, the Telegram page included (R-03)", async () => {
+      for (const p of ["/ru/login", "/ru/register", "/ru/telegram?mode=login", "/ru/telegram?mode=register"]) {
         const res = await fetch(BASE + p);
         const html = await res.text();
+        assert.equal(res.status, 200, p);
         assert.ok(!/telegram\.org/.test(res.headers.get("content-security-policy") ?? ""), `${p} CSP must not allow telegram.org`);
         assert.ok(!html.includes("telegram-widget.js"), `${p} must not load the Telegram widget`);
         assert.match(res.headers.get("cross-origin-opener-policy") ?? "", /^same-origin$/);
+        assert.ok(!/type="password"/.test(html) || !p.includes("telegram"), "the Telegram page has no password field");
       }
-      const tg = await fetch(`${BASE}/ru/telegram?mode=login`);
-      assert.equal(tg.status, 200);
-      assert.match(tg.headers.get("content-security-policy") ?? "", /script-src [^;]*https:\/\/telegram\.org/);
-      assert.ok(!/type="password"/.test(await tg.text()), "the Telegram page has no password field");
     });
 
     test("API responses are never cached", async () => {

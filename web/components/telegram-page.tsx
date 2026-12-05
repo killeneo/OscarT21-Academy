@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { isSelfRole, providerAvailability } from "@/lib/auth/config";
+import { isSelfRole, telegramConfig } from "@/lib/auth/config";
 import { safeNextPath } from "@/lib/auth/http";
 import { getSessionUser } from "@/lib/auth/session";
+import { telegramAuthUrl } from "@/lib/auth/telegram-result";
 import { getMessages, type Locale } from "@/lib/i18n";
+import { siteUrl } from "@/lib/site";
 import { AuthShell } from "./auth-shell";
 import styles from "./auth.module.css";
 import { TelegramPanel } from "./telegram-panel";
@@ -26,21 +28,26 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Query 
   }
   if (signedIn) redirect(safeNextPath(next, lang));
 
-  const { telegramBot } = providerAvailability();
-  if (!telegramBot) {
+  const config = telegramConfig();
+  if (!config) {
     return (
       <p className={styles.alert} role="alert">
         {messages.auth.telegramNotConfigured}
       </p>
     );
   }
+  const safeRole = isSelfRole(role) ? role : "parent";
+  const safeNext = next ? safeNextPath(next, lang) : undefined;
+  // Telegram sends the browser back here with the signed data in the fragment (#tgAuthResult=…).
+  const back = new URLSearchParams(mode === "register" ? { mode, role: safeRole } : { mode, ...(safeNext ? { next: safeNext } : {}) });
+  const authUrl = telegramAuthUrl(config.botId, new URL(siteUrl).origin, `${siteUrl}/${lang}/telegram?${back.toString()}`, lang);
   return (
     <TelegramPanel
       mode={mode}
       lang={lang}
-      role={isSelfRole(role) ? role : "parent"}
-      next={next ? safeNextPath(next, lang) : undefined}
-      botUsername={telegramBot}
+      role={safeRole}
+      next={safeNext}
+      authUrl={authUrl}
       m={messages.auth}
       consent={messages.consent}
     />

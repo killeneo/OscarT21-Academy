@@ -280,12 +280,6 @@
   border-color: var(--line-control);
 }
 
-.telegramBox {
-  display: grid;
-  justify-items: center;
-  min-height: 54px;
-}
-
 .alert {
   padding: 12px 16px;
   font-weight: 600;
