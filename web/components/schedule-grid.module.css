@@ -42,6 +42,15 @@
   border-radius: var(--radius-sm);
 }
 
+/* Keep the scrollbars clear of the rounded corners. */
+.scroll::-webkit-scrollbar-track:vertical {
+  margin-block: 12px;
+}
+
+.scroll::-webkit-scrollbar-track:horizontal {
+  margin-inline: 12px;
+}
+
 .table {
   width: 100%;
   min-width: 420px;
