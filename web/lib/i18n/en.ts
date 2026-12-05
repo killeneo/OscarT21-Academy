@@ -13,8 +13,6 @@ export const en: Messages = {
   },
   beta: {
     badge: "Beta",
-    text: "This site is in development and beta testing.",
-    note: "Thank you for helping us make it better!",
     close: "Close notice",
     label: "Beta version notice",
   },
