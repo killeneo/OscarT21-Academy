@@ -128,19 +128,56 @@
   outline-offset: 2px;
 }
 
+/*
+ * The wrapper draws the field's box and the show/hide button sits beside the input, not over it,
+ * so typed characters never run under a label of any length ("Показать пароль", "Parolni kórsatiş").
+ */
 .passwordWrap {
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding-right: 6px;
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-sm);
+}
+
+.passwordWrap:hover {
+  border-color: var(--emerald);
+}
+
+.passwordWrap:has(.input:focus-visible) {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
 }
 
 .passwordWrap .input {
-  padding-right: 76px;
+  flex: 1;
+  min-width: 0;
+  min-height: 49px;
+  padding-right: 8px;
+  background: transparent;
+  border: 0;
+}
+
+.passwordWrap .input:focus-visible {
+  outline: none;
+}
+
+/* High-contrast themes outline every input; here the wrapper carries that border instead. */
+:global(html[data-contrast]) .passwordWrap .input {
+  border-color: transparent !important;
+}
+
+:global(html[data-contrast]) .passwordWrap {
+  border-color: var(--ink);
 }
 
 .toggle {
-  position: absolute;
-  top: 50%;
-  right: 8px;
+  flex: none;
   padding: 8px 12px;
+  white-space: nowrap;
   font: inherit;
   font-size: 0.85rem;
   font-weight: 700;
@@ -149,7 +186,6 @@
   background: transparent;
   border: 0;
   border-radius: var(--radius-pill);
-  transform: translateY(-50%);
 }
 
 .toggle:hover {

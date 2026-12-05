@@ -1560,7 +1560,21 @@ a.btnOutline:hover {
     flex-wrap: nowrap;
     margin-inline: -16px;
     padding-inline: 16px;
+    padding-bottom: 8px;
     overflow-x: auto;
+  }
+
+  .popular::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .popular::-webkit-scrollbar-thumb {
+    background-color: var(--line-control);
+    border-width: 1px;
+  }
+
+  .popular::-webkit-scrollbar-track {
+    margin-inline: 16px;
   }
 
   .popular a,
