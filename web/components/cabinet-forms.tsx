@@ -4,9 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Availability } from "@/lib/cabinet/availability";
 import type { Messages } from "@/lib/i18n";
+import type { OrgAudience } from "@/lib/profile/audiences";
+import { CheckGroup } from "./role-picker";
 import { AvailabilitySummary } from "./availability-editor";
 import styles from "./requests.module.css";
 import v from "./verification.module.css";
+import { CityOptions } from "./city-options";
 
 export type Errors = Record<string, string> & { server_error: string };
 
@@ -599,9 +602,15 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   );
 }
 
-export function OrganizationForm({ m, initial, orgTypes, cities, disabled, canSubmit }: { m: OM; initial: OrgValue; orgTypes: Record<string, string>; cities: Record<string, string>; disabled: boolean; canSubmit: boolean }) {
+export function OrganizationForm({
+  m, initial, orgTypes, cities, countries, disabled, canSubmit, audiences: initialAudiences, groups,
+}: {
+  m: OM; initial: OrgValue; orgTypes: Record<string, string>; cities: Record<string, string>; countries: Record<string, string>; disabled: boolean; canSubmit: boolean;
+  audiences: OrgAudience[]; groups: Messages["badges"]["options"]["features"];
+}) {
   const uid = useId();
   const a = useAction();
+  const [audiences, setAudiences] = useState<OrgAudience[]>(initialAudiences);
   const f = m.fields;
   const id = (k: string) => `${uid}-${k}`;
   const text = (k: keyof OrgValue, max: number, extra: Record<string, unknown> = {}) => (
@@ -616,7 +625,7 @@ export function OrganizationForm({ m, initial, orgTypes, cities, disabled, canSu
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const d = new FormData(e.currentTarget);
-        const body = Object.fromEntries(["name", "orgType", "city", "description", "address", "phone", "website", "publicEmail", "services", "programs"].map((k) => [k, String(d.get(k) ?? "")]));
+        const body = { ...Object.fromEntries(["name", "orgType", "city", "description", "address", "phone", "website", "publicEmail", "services", "programs"].map((k) => [k, String(d.get(k) ?? "")])), audiences };
         void a.run("POST", "/api/organization", body, m.saved);
       }}
     >
@@ -635,17 +644,14 @@ export function OrganizationForm({ m, initial, orgTypes, cities, disabled, canSu
           </Field>
           <Field id={id("city")} label={f.city}>
             <select id={id("city")} name="city" className={v.input} defaultValue={initial.city} required>
-              {Object.entries(cities).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
+              <CityOptions cities={cities} countries={countries} />
             </select>
           </Field>
         </div>
         <Field id={id("description")} label={f.description} hint={f.descriptionHint}>{area("description", 2000)}</Field>
         <Field id={id("services")} label={f.services} hint={f.servicesHint}>{area("services", 2000)}</Field>
         <Field id={id("programs")} label={f.programs} hint={f.programsHint}>{area("programs", 2000)}</Field>
+        <CheckGroup id={id("aud")} name="audiences" legend={f.audiences} hint={f.audiencesHint} selectedLabel={f.audiencesSelected} groups={groups} value={audiences} onChange={setAudiences} />
         <Field id={id("address")} label={f.address}>{text("address", 200, { autoComplete: "street-address" })}</Field>
         <div className={v.filters} style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
           <Field id={id("phone")} label={f.phone} hint={f.phoneHint}>{text("phone", 30, { type: "tel", inputMode: "tel" })}</Field>

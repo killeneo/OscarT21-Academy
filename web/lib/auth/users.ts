@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { db } from "./db.ts";
-import type { SelfRole } from "./config.ts";
+import { insertInitialRoles } from "./account-roles.ts";
+import type { SignupChoice } from "./roles.ts";
 import { isGoogleOwnedEmail } from "./google-email.ts";
 
 export type UserRow = { id: string; email: string | null; password_hash: string | null; status: "active" | "suspended" };
@@ -36,7 +37,7 @@ export async function findOrCreateOAuthUser(
   provider: "google" | "telegram",
   providerUserId: string,
   profile: OAuthProfile,
-  role: SelfRole,
+  choice: SignupChoice,
   consentVersion: string | null,
 ): Promise<OAuthResult> {
   const client = await db().connect();
@@ -44,7 +45,7 @@ export async function findOrCreateOAuthUser(
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await client.query("BEGIN");
-        const result = await resolve(client, provider, providerUserId, profile, role, consentVersion);
+        const result = await resolve(client, provider, providerUserId, profile, choice, consentVersion);
         await client.query("COMMIT");
         return result;
       } catch (err) {
@@ -65,7 +66,7 @@ async function resolve(
   provider: string,
   providerUserId: string,
   profile: OAuthProfile,
-  role: SelfRole,
+  choice: SignupChoice,
   consentVersion: string | null,
 ): Promise<OAuthResult> {
   const existing = await client.query<{ id: string; status: string }>(
@@ -110,11 +111,12 @@ async function resolve(
     // A brand-new account needs explicit consent to personal-data processing.
     if (!consentVersion) return { ok: false, reason: "consent_required" };
     const created = await client.query<{ id: string }>(
-      `INSERT INTO users (email, email_verified_at, display_name, role, privacy_consent_at, privacy_consent_version)
+      `INSERT INTO users (email, email_verified_at, display_name, account_kind, privacy_consent_at, privacy_consent_version)
        VALUES ($1, CASE WHEN $1::text IS NULL THEN NULL ELSE now() END, $2, $3, now(), $4) RETURNING id`,
-      [email, profile.displayName.slice(0, 80), role, consentVersion],
+      [email, profile.displayName.slice(0, 80), choice.kind, consentVersion],
     );
     userId = created.rows[0].id;
+    await insertInitialRoles(client, userId, choice);
   }
 
   await client.query("INSERT INTO identities (user_id, provider, provider_user_id) VALUES ($1, $2, $3)", [

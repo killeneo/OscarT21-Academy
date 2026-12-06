@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
+import type { PersonRole } from "@/lib/auth/roles";
 import type { Messages } from "@/lib/i18n";
+import { RolePicker } from "./role-picker";
 import styles from "./requests.module.css";
 import v from "./verification.module.css";
 
@@ -243,6 +245,82 @@ export function CategoryForm({
       <div className={styles.buttons}>
         <button type="submit" className={styles.primary} disabled={pending}>
           {creating ? c.create : c.save}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Changes a person's roles (ADR 0013): the sign-up checkboxes and a required reason. The server re-checks every rule,
+ * including the open requests that keep a role in place.
+ */
+export function AdminRolesForm({
+  m,
+  roleTexts,
+  roleErrors,
+  userId,
+  initial,
+}: {
+  m: M;
+  roleTexts: Messages["accountRoles"];
+  roleErrors: Messages["rolesSettings"]["errors"];
+  userId: string;
+  initial: PersonRole[];
+}) {
+  const router = useRouter();
+  const uid = useId();
+  const [roles, setRoles] = useState<PersonRole[]>(initial);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const reason = String(new FormData(e.currentTarget).get("reason") ?? "");
+    setDone(false);
+    if (roles.length === 0) return setError("roles_required");
+    if (reason.trim() === "") {
+      setError("reason_required");
+      document.getElementById(`${uid}-reason`)?.focus();
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const res = await postAdmin(`/api/admin/users/${encodeURIComponent(userId)}/roles`, { roles, reason });
+    setPending(false);
+    if (res.ok) {
+      setDone(true);
+      router.refresh();
+    } else setError(res.code);
+  }
+
+  const err = error ? (Object.hasOwn(roleErrors, error) ? roleErrors[error as keyof typeof roleErrors] : errorText(m, error)) : null;
+  return (
+    <form className={styles.declineForm} onSubmit={onSubmit} noValidate>
+      <div aria-live="polite" id={`${uid}-feedback`}>
+        {err ? <p className={styles.error}>{err}</p> : null}
+        {done ? <p className={v.ok}>{m.userRoles.saved}</p> : null}
+      </div>
+      <RolePicker
+        m={roleTexts}
+        value={{ kind: "person", roles }}
+        onChange={(next) => {
+          if (next.kind === "person") setRoles(next.roles);
+        }}
+        allowOrganization={false}
+        legend={m.userRoles.title}
+        errorId={`${uid}-feedback`}
+        invalid={error === "roles_required"}
+      />
+      <label htmlFor={`${uid}-reason`}>{m.users.reasonLabel}</label>
+      <textarea id={`${uid}-reason`} name="reason" rows={3} maxLength={500} className={styles.textarea} aria-describedby={`${uid}-hint`} aria-invalid={error === "reason_required" ? true : undefined} />
+      <p id={`${uid}-hint`} className={v.hint}>
+        {m.userRoles.reasonHint}
+      </p>
+      <div className={styles.buttons}>
+        <button type="submit" className={styles.primary} disabled={pending}>
+          {m.userRoles.save}
         </button>
       </div>
     </form>

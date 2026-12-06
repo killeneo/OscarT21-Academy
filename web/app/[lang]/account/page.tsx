@@ -1,3 +1,4 @@
+import { accountLabel, subtitleKey } from "@/components/role-labels";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -12,7 +13,7 @@ import { db } from "@/lib/auth/db";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, hasLocale, localeNames, type Locale } from "@/lib/i18n";
 import styles from "@/components/cabinet.module.css";
-import { isClient, isSelfServiceRole } from "@/lib/auth/roles";
+import { isClient, isClientOrProfessional, isOrganization, isPerson, isProfessional, isSelfService } from "@/lib/auth/roles";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/account">): Promise<Metadata> {
   const { lang } = await params;
@@ -38,21 +39,21 @@ async function AccountBody({ lang }: { lang: Locale }) {
 
   const city = (await db().query<{ city: string | null }>("SELECT city FROM users WHERE id = $1", [user.id])).rows[0]?.city ?? null;
   const cityName = city ? (m.search.cities[city as keyof typeof m.search.cities] ?? city) : null;
-  const isSelf = isSelfServiceRole(user.role);
+  const isSelf = isSelfService(user);
 
   let status: string | null = null;
-  if (user.role === "specialist") {
+  if (isProfessional(user)) {
     status = (await db().query<{ verification_status: string }>("SELECT verification_status FROM specialist_profiles WHERE user_id = $1", [user.id])).rows[0]?.verification_status ?? null;
   }
 
   let org: { name: string; org_type: string } | null = null;
-  if (user.role === "organization") {
+  if (isOrganization(user)) {
     org = (await db().query<{ name: string; org_type: string }>("SELECT name, org_type FROM organizations WHERE owner_user_id = $1", [user.id])).rows[0] ?? null;
   }
 
   // Only confirmed, published profiles in the parent's own city (the same rule as the public catalog).
   let near: Near[] = [];
-  if (isClient(user.role) && city) {
+  if (isClient(user) && city) {
     near = (
       await db().query<Near>(
         `SELECT p.id, p.display_name, c.name AS category_name, p.rating_avg::float8 AS rating_avg, p.reviews_count, p.price_from, p.price_to
@@ -65,7 +66,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
     ).rows;
   }
 
-  const [favorites, views] = isClient(user.role) ? await Promise.all([listFavorites(user.id), listViews(user.id)]) : [[], []];
+  const [favorites, views] = isClient(user) ? await Promise.all([listFavorites(user.id), listViews(user.id)]) : [[], []];
   // Favourites and viewing history as cards, like the catalog's: the name is the card's one link and its hit area
   // covers the whole card.
   const shortList = (items: ShortProfile[]) => {
@@ -118,18 +119,18 @@ async function AccountBody({ lang }: { lang: Locale }) {
   const steps: { key: "account" | "email" | "profile" | "review"; done: boolean }[] = [{ key: "account", done: true }];
   if (user.email) steps.push({ key: "email", done: user.emailVerified });
   if (isSelf) steps.push({ key: "profile", done: user.onboardingCompleted });
-  if (user.role === "specialist") steps.push({ key: "review", done: reviewed });
+  if (isProfessional(user)) steps.push({ key: "review", done: reviewed });
   const doneCount = steps.filter((s) => s.done).length;
 
-  const subtitle = isSelf ? c.subtitles[user.role as "parent" | "individual" | "specialist" | "organization"] : c.subtitles.staff;
+  const subtitle = c.subtitles[subtitleKey(user)];
   const nf = new Intl.NumberFormat(localeNames[lang].numbers, { maximumFractionDigits: 0 });
   const priceText = (r: Near) =>
     `${r.price_to > r.price_from ? fill(m.search.priceRange, { from: nf.format(r.price_from), to: nf.format(r.price_to) }) : fill(m.search.priceFromOnly, { from: nf.format(r.price_from) })} ${m.search.currency}`;
   const trackIndex = status ? (TRACK[status] ?? -1) : -1;
-  const roleLabel = user.role in m.auth.roles ? m.auth.roles[user.role as keyof typeof m.auth.roles] : user.role;
-  // Specialists do not see the specialist catalog: their main action is their profile or their documents.
+  const roleLabel = accountLabel(m.accountRoles, user);
+  // Professionals' main action is their profile or their documents; the catalog stays in the menu if they also look.
   const primary =
-    user.role === "specialist"
+    isProfessional(user)
       ? user.onboardingCompleted
         ? { href: `/${lang}/verification`, label: m.verification.open }
         : { href: `/${lang}/onboarding`, label: c.actions.profile }
@@ -137,7 +138,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="account" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="account" />
       <main id="main" className={styles.page}>
         <header className={styles.top}>
           <div>
@@ -191,9 +192,9 @@ async function AccountBody({ lang }: { lang: Locale }) {
               </section>
             ) : null}
 
-            {isClient(user.role) || user.role === "specialist" ? <ScheduleSections lang={lang} user={user} /> : null}
+            {isClientOrProfessional(user) ? <ScheduleSections lang={lang} user={user} /> : null}
 
-            {user.role === "specialist" ? (
+            {isProfessional(user) ? (
               <section className={styles.card} aria-labelledby="status-title">
                 <div className={styles.cardHead}>
                   <h2 id="status-title" className={styles.cardTitle}>
@@ -226,7 +227,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
               </section>
             ) : null}
 
-            {user.role === "organization" ? (
+            {isOrganization(user) ? (
               <section className={styles.card} aria-labelledby="org-title">
                 <div className={styles.cardHead}>
                   <h2 id="org-title" className={styles.cardTitle}>
@@ -250,7 +251,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
               </section>
             ) : null}
 
-            {isClient(user.role) ? (
+            {isClient(user) ? (
               <section className={styles.card} aria-labelledby="fav-title">
                 <h2 id="fav-title" className={styles.cardTitle}>
                   {m.parent.favorites.title}
@@ -259,7 +260,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
               </section>
             ) : null}
 
-            {isClient(user.role) ? (
+            {isClient(user) ? (
               <section className={styles.card} aria-labelledby="hist-title">
                 <h2 id="hist-title" className={styles.cardTitle}>
                   {m.parent.history.title}
@@ -275,7 +276,7 @@ async function AccountBody({ lang }: { lang: Locale }) {
               </section>
             ) : null}
 
-            {isClient(user.role) ? (
+            {isClient(user) ? (
               <section className={styles.card} aria-labelledby="near-title">
                 <div className={styles.cardHead}>
                   <h2 id="near-title" className={styles.cardTitle}>
@@ -336,6 +337,11 @@ async function AccountBody({ lang }: { lang: Locale }) {
               <div>
                 <p className={styles.whoName}>{user.displayName || user.email || m.auth.account.noEmail}</p>
                 <span className={styles.role}>{roleLabel}</span>
+                {isPerson(user) ? (
+                  <a href={`/${lang}/settings#roles`} className={styles.rolesLink}>
+                    {m.rolesSettings.change}
+                  </a>
+                ) : null}
               </div>
             </div>
             <dl className={styles.facts}>

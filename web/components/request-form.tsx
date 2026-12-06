@@ -13,10 +13,12 @@ type Props = {
   categories: { slug: string; name: string }[];
   defaultDirection: string;
   defaultName: string;
+  /** The sender is both a client and a parent (ADR 0013): the form asks whom the request is for. */
+  askForWhom?: boolean;
 };
 
 /** Request form on the specialist page. Sending is not a purchase: nothing is paid and no time is booked. */
-export function RequestForm({ lang, m, specialistId, categories, defaultDirection, defaultName }: Props) {
+export function RequestForm({ lang, m, specialistId, categories, defaultDirection, defaultName, askForWhom = false }: Props) {
   const uid = useId();
   const f = m.form;
   const [pending, setPending] = useState(false);
@@ -60,6 +62,7 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
       preferredFormat: String(data.get("preferredFormat") ?? ""),
       contactTime: String(data.get("contactTime") ?? ""),
       comment: String(data.get("comment") ?? ""),
+      ...(askForWhom ? { forWhom: String(data.get("forWhom") ?? "") } : {}),
     });
     setPending(false);
     if (res.ok) setSent(true);
@@ -92,6 +95,19 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
         ) : null}
       </div>
       <form className={styles.form} onSubmit={onSubmit}>
+        {askForWhom ? (
+          <fieldset className={styles.choiceGroup}>
+            <legend className={styles.legend}>{f.forWhom}</legend>
+            {(["self", "child"] as const).map((w) => (
+              <div key={w} className={styles.choice}>
+                <input id={`${uid}-for-${w}`} type="radio" name="forWhom" value={w} defaultChecked={w === "self"} required />
+                <label htmlFor={`${uid}-for-${w}`} className={styles.choiceText}>
+                  {f.forWhomOptions[w]}
+                </label>
+              </div>
+            ))}
+          </fieldset>
+        ) : null}
         <div className={styles.field}>
           <label htmlFor={`${uid}-name`}>{f.name}</label>
           <input id={`${uid}-name`} name="contactName" className={styles.input} autoComplete="name" maxLength={80} defaultValue={defaultName} required />

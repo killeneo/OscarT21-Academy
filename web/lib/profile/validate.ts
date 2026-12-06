@@ -1,4 +1,5 @@
-// Pure validation of the post-registration profile (no imports, unit-tested with node --test).
+// Pure validation of the post-registration profile (unit-tested with node --test).
+import { parseAudiences, type OrgAudience } from "./audiences.ts";
 
 export type Role = "parent" | "individual" | "specialist" | "organization" | "moderator" | "admin";
 
@@ -20,7 +21,8 @@ export type SpecialistInput = {
   qualification: string;
 };
 export type ParentInput = { city: string };
-export type OrganizationInput = { name: string; orgType: "school" | "center" | "ngo" | "other"; city: string };
+/** `audiences` null: not sent, the stored list stays as it is. */
+export type OrganizationInput = { name: string; orgType: "school" | "center" | "ngo" | "other"; city: string; audiences: OrgAudience[] | null };
 
 export type Parsed =
   | { ok: true; role: "specialist"; data: SpecialistInput }
@@ -78,8 +80,9 @@ export function parseOnboarding(role: Role, body: Record<string, unknown>, isCit
   if (role === "organization") {
     const name = text(body.name, 1, 160);
     const orgType = (ORG_TYPES as readonly unknown[]).includes(body.orgType) ? (body.orgType as OrganizationInput["orgType"]) : null;
-    if (!name || !orgType) return { ok: false };
-    return { ok: true, role, data: { name, orgType, city } };
+    const audiences = body.audiences === undefined ? null : parseAudiences(body.audiences);
+    if (!name || !orgType || (body.audiences !== undefined && !audiences)) return { ok: false };
+    return { ok: true, role, data: { name, orgType, city, audiences } };
   }
 
   if (role === "specialist") {

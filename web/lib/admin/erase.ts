@@ -30,7 +30,11 @@ export async function eraseAccount(actorId: string, targetId: string, reason: st
   let role = "";
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query<{ id: string; role: string; status: string }>("SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE", [targetId]);
+    const { rows } = await client.query<{ id: string; role: string; status: string }>(
+      // users.role is kept in step with the account kind and roles (ADR 0013); the audit record keeps its older shape.
+      "SELECT id, role::text AS role, status FROM users WHERE id = $1 FOR UPDATE",
+      [targetId],
+    );
     const target = rows[0];
     if (!target) {
       await client.query("ROLLBACK");

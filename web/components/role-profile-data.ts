@@ -1,4 +1,5 @@
 // Server-only module (database access); imported from server components only.
+import { isProfessional, isOrganization } from "@/lib/auth/roles";
 import { db } from "@/lib/auth/db";
 import type { SessionUser } from "@/lib/auth/session";
 import type { Locale } from "@/lib/i18n";
@@ -6,7 +7,7 @@ import { listCategories } from "@/lib/search/specialists";
 import type { OnboardingInitial, ProfileLock } from "./onboarding-form";
 
 const EMPTY: OnboardingInitial = {
-  city: "", displayName: "", orgName: "", orgType: "", category: "", formats: [],
+  city: "", displayName: "", orgName: "", orgType: "", audiences: [], category: "", formats: [],
   priceFrom: "", priceTo: "", experienceYears: "", ageMin: "", ageMax: "", headline: "", bio: "",
   education: "", workplace: "", qualification: "",
 };
@@ -27,16 +28,16 @@ export async function loadRoleProfile(user: SessionUser, lang: Locale): Promise<
   const u = await db().query<{ city: string | null }>("SELECT city FROM users WHERE id = $1", [user.id]);
   initial.city = u.rows[0]?.city ?? "";
 
-  if (user.role === "organization") {
-    const o = await db().query<{ name: string; org_type: string; city: string }>(
-      "SELECT name, org_type, city FROM organizations WHERE owner_user_id = $1",
+  if (isOrganization(user)) {
+    const o = await db().query<{ name: string; org_type: string; city: string; audiences: OnboardingInitial["audiences"] }>(
+      "SELECT name, org_type, city, audiences FROM organizations WHERE owner_user_id = $1",
       [user.id],
     );
-    if (o.rows[0]) Object.assign(initial, { orgName: o.rows[0].name, orgType: o.rows[0].org_type, city: o.rows[0].city });
+    if (o.rows[0]) Object.assign(initial, { orgName: o.rows[0].name, orgType: o.rows[0].org_type, city: o.rows[0].city, audiences: o.rows[0].audiences });
   }
 
   let categories: { slug: string; name: string }[] = [];
-  if (user.role === "specialist") {
+  if (isProfessional(user)) {
     categories = (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru }));
     const s = await db().query(
       `SELECT id, display_name, category, city, formats, price_from, price_to, experience_years, age_min, age_max,

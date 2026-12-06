@@ -1,13 +1,15 @@
 import { db } from "@/lib/auth/db";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
+import { profileKind } from "@/lib/auth/roles";
 import { getSessionUser } from "@/lib/auth/session";
 import { isCity } from "@/lib/geo";
 import { parseOnboarding } from "@/lib/profile/validate";
 import { canEditOrganization, statusAfterEdit, type OrgStatus } from "@/lib/cabinet/validate";
 
 /**
- * Saves the role-specific profile after registration. The role always comes from the server-side session,
+ * Saves the profile questionnaire after registration. Which one (organization, professional, client) always comes
+ * from the server-side session,
  * never from the request body. Verification status is never taken from the client: this route only saves the
  * specialist questionnaire (a new one as a draft, an existing one keeps its status). Sending it for review, with the
  * documents, is POST /api/verification/submit; confirming it is the moderator's job. Creating an organization
@@ -24,7 +26,10 @@ export async function POST(req: Request) {
 
     const body = await readJson(req);
     if (!body) return fail("invalid_input", 400);
-    const parsed = parseOnboarding(user.role, body, isCity);
+    // Which questionnaire comes from the session's kind and roles (ADR 0013), never from the body.
+    const kind = profileKind(user);
+    if (!kind) return fail("forbidden", 403);
+    const parsed = parseOnboarding(kind, body, isCity);
     if (!parsed.ok) return fail("invalid_input", 400);
 
     // Anyone can sign up with someone else's address, so steps that put a profile in front of moderators or other
@@ -56,11 +61,12 @@ export async function POST(req: Request) {
         }
         const status = row ? statusAfterEdit(row.status, row.name !== d.name || row.org_type !== d.orgType) : "draft";
         await client.query(
-          `INSERT INTO organizations (owner_user_id, name, org_type, city) VALUES ($1, $2, $3, $4)
+          `INSERT INTO organizations (owner_user_id, name, org_type, city, audiences) VALUES ($1, $2, $3, $4, coalesce($6::text[], '{}'))
            ON CONFLICT (owner_user_id) DO UPDATE SET name = $2, org_type = $3, city = $4, status = $5::organization_status,
+             audiences = coalesce($6::text[], organizations.audiences),
              submitted_at = CASE WHEN $5::organization_status = 'pending' AND organizations.status <> 'pending' THEN now() ELSE organizations.submitted_at END,
              updated_at = now()`,
-          [user.id, d.name, d.orgType, d.city, status],
+          [user.id, d.name, d.orgType, d.city, status, d.audiences],
         );
         await client.query("UPDATE users SET city = $2, updated_at = now() WHERE id = $1", [user.id, d.city]);
       } else {

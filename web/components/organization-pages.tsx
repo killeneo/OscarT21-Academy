@@ -1,3 +1,4 @@
+import { isOrganization } from "@/lib/auth/roles";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { getOrganization, ORG_PAGE_SIZE, ownOrganization, searchOrganizations, type OrgFilters } from "@/lib/cabinet/service";
@@ -13,6 +14,7 @@ import { ResendVerification } from "./resend-verification";
 import cabinet from "./cabinet.module.css";
 import requests from "./requests.module.css";
 import v from "./verification.module.css";
+import { CityOptions } from "./city-options";
 
 type Query = Record<string, string | string[] | undefined>;
 const first = (x: string | string[] | undefined) => (Array.isArray(x) ? x[x.length - 1] : x);
@@ -58,8 +60,8 @@ async function CabinetBody({ lang }: { lang: Locale }) {
   const user = await signedIn(lang, here);
   const m = getMessages(lang);
   const t = m.organizations;
-  const header = <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="organization" />;
-  if (user.role !== "organization") {
+  const header = <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="organization" />;
+  if (!isOrganization(user)) {
     return (
       <>
         {header}
@@ -119,6 +121,9 @@ async function CabinetBody({ lang }: { lang: Locale }) {
                 }}
                 orgTypes={m.onboarding.orgTypes}
                 cities={m.search.cities}
+                countries={m.search.countries}
+                audiences={org?.audiences ?? []}
+                groups={m.badges.options.features}
                 disabled={unverified || !canEditOrganization(status)}
                 canSubmit={!!org && !unverified && canSubmitOrganization(status)}
               />
@@ -154,7 +159,7 @@ async function CatalogBody({ lang, searchParams }: { lang: Locale; searchParams:
   if (!(await allow(`org-catalog:user:${user.id}`, 120, 60))) {
     return (
       <>
-        <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="organizations" />
+        <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="organizations" />
         <main id="main" className={cabinet.page}>
           <Top eyebrow={m.common.brand} title={t.catalogTitle} subtitle={t.catalogSubtitle} />
           <div role="alert" className={`${cabinet.note} ${cabinet.noteWarn} ${v.section}`}>
@@ -177,7 +182,7 @@ async function CatalogBody({ lang, searchParams }: { lang: Locale; searchParams:
   };
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="organizations" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="organizations" />
       <main id="main" className={cabinet.page}>
         <Top eyebrow={m.common.brand} title={t.catalogTitle} subtitle={t.catalogSubtitle} />
         <form method="get" action={here} role="search" className={`${cabinet.card} ${v.section}`}>
@@ -190,11 +195,7 @@ async function CatalogBody({ lang, searchParams }: { lang: Locale; searchParams:
               <label htmlFor="org-city">{t.city}</label>
               <select id="org-city" name="city" className={v.input} defaultValue={f.city ?? ""}>
                 <option value="">{t.anyCity}</option>
-                {Object.entries(m.search.cities).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
+                <CityOptions cities={m.search.cities} countries={m.search.countries} />
               </select>
             </div>
             <div className={v.field}>
@@ -269,7 +270,7 @@ async function OrgBody({ lang, id: idPromise }: { lang: Locale; id: Promise<stri
   const id = await idPromise;
   const here = `/${lang}/organizations/${encodeURIComponent(id)}`;
   const user = await signedIn(lang, here);
-  const org = await getOrganization(id, { id: user.id, role: user.role });
+  const org = await getOrganization(id, user);
   // Unknown, unapproved (to others) and malformed ids look the same.
   if (!org) notFound();
   const m: Messages = getMessages(lang);
@@ -281,7 +282,7 @@ async function OrgBody({ lang, id: idPromise }: { lang: Locale; id: Promise<stri
   if (org.website) contacts.push([t.website, <a key="w" href={org.website} rel="noopener noreferrer nofollow" target="_blank">{org.website}</a>]);
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="organizations" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="organizations" />
       <main id="main" className={cabinet.page}>
         <p style={{ marginBottom: 20 }}>
           <a href={`/${lang}/organizations`} className={cabinet.linkAll} style={{ marginTop: 0 }}>
@@ -312,6 +313,16 @@ async function OrgBody({ lang, id: idPromise }: { lang: Locale; id: Promise<stri
               <h2 id="o-programs" className={cabinet.cardTitle}>{t.programs}</h2>
               <Text value={org.programs} empty={t.notFilled} />
             </section>
+            {org.audiences.length > 0 ? (
+              <section className={cabinet.card} aria-labelledby="o-audiences">
+                <h2 id="o-audiences" className={cabinet.cardTitle}>{t.audiences}</h2>
+                <ul style={{ margin: "12px 0 0", paddingLeft: 20 }}>
+                  {org.audiences.map((a) => (
+                    <li key={a}>{m.badges.options.features[a].name}</li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
           </div>
           <aside className={cabinet.card} aria-labelledby="o-contacts">
             <h2 id="o-contacts" className={cabinet.cardTitle}>{t.contacts}</h2>

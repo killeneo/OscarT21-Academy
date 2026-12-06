@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
+import { hasProfessionalRoleSql } from "@/lib/auth/role-sql";
 import { requestStatusRecipient, type Notice } from "@/lib/notifications/kinds";
 import { notify } from "@/lib/notifications/service";
 import { endSeriesOfRequest } from "@/lib/lessons/service";
@@ -57,25 +58,25 @@ export async function categorySlugs(): Promise<Set<string>> {
 }
 
 /**
- * Creates a request from a parent. Only parents may send one, only to a published profile that has an active owner
+ * Creates a request from a client (ADR 0013: `client` or `parent`; `forSelf` says whom it is for). Only clients may send one, only to a published profile that has an active owner
  * (demo profiles have none and cannot answer). "Unavailable" covers every other case so hidden profiles are not
  * revealed. One open request per parent and specialist is enforced by a unique index.
  */
-export async function createRequest(parentUserId: string, input: RequestInput): Promise<Result<{ id: string; notices: Notice[] }>> {
+export async function createRequest(parentUserId: string, input: RequestInput, forSelf: boolean): Promise<Result<{ id: string; notices: Notice[] }>> {
   return transaction(async (client) => {
     const { rows: profiles } = await client.query<{ id: string; user_id: string }>(
       `SELECT p.id, p.user_id FROM specialist_profiles p JOIN users u ON u.id = p.user_id
-        WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND u.role = 'specialist' AND p.user_id <> $2::uuid`,
+        WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND ${hasProfessionalRoleSql("u.id")} AND p.user_id <> $2::uuid`,
       [input.specialistId, parentUserId],
     );
     if (!profiles[0]) return { ok: false as const, error: "unavailable" as const };
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO service_requests
-         (parent_user_id, specialist_profile_id, status, contact_name, contact_phone, help_direction, preferred_format, contact_time, comment)
-       VALUES ($1, $2, 'sent', $3, $4, $5, $6, $7, $8)
+         (parent_user_id, specialist_profile_id, status, contact_name, contact_phone, help_direction, preferred_format, contact_time, comment, for_self)
+       VALUES ($1, $2, 'sent', $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT DO NOTHING
        RETURNING id`,
-      [parentUserId, input.specialistId, input.contactName, input.contactPhone, input.helpDirection, input.preferredFormat, input.contactTime, input.comment],
+      [parentUserId, input.specialistId, input.contactName, input.contactPhone, input.helpDirection, input.preferredFormat, input.contactTime, input.comment, forSelf],
     );
     const id = inserted.rows[0]?.id;
     if (!id) return { ok: false as const, error: "duplicate_request" as const };
@@ -143,9 +144,8 @@ export async function listForSpecialist(userId: string): Promise<RequestRow[]> {
   const { rows } = await db().query(
     `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
             r.decline_reason, r.contact_name, r.contact_phone, r.contact_name AS counterpart_name, p.id AS specialist_id,
-            (c.role = 'individual') AS for_self
+            r.for_self
        FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
-       JOIN users c ON c.id = r.parent_user_id
       WHERE p.user_id = $1 ORDER BY r.created_at DESC LIMIT ${LIMIT}`,
     [userId],
   );
@@ -156,21 +156,20 @@ export async function listForSpecialist(userId: string): Promise<RequestRow[]> {
  * One request, for either side: the parent who sent it or the owner of the addressed profile. Anyone else gets null
  * (the page answers 404, as for an unknown id). The parent's phone is filled only for the specialist.
  */
-export async function getRequestForUser(userId: string, requestId: string): Promise<(RequestRow & { side: Actor }) | null> {
+export async function getRequestForUser(userId: string, requestId: string): Promise<(RequestRow & { side: Actor; sentForSelf: boolean }) | null> {
   if (!isUuid(requestId)) return null;
   const { rows } = await db().query(
     `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
             r.decline_reason, r.contact_name, r.contact_phone, p.id AS specialist_id,
             CASE WHEN p.user_id = $1 THEN r.contact_name ELSE p.display_name END AS counterpart_name,
-            (p.user_id = $1) AS for_specialist, (c.role = 'individual') AS for_self
+            (p.user_id = $1) AS for_specialist, r.for_self
        FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
-       JOIN users c ON c.id = r.parent_user_id
       WHERE r.id = $2::uuid AND (r.parent_user_id = $1 OR p.user_id = $1)`,
     [userId, requestId],
   );
   const r = rows[0];
   if (!r) return null;
-  return { ...toRow(r, r.for_specialist), side: r.for_specialist ? "specialist" : "parent" };
+  return { ...toRow(r, r.for_specialist), side: r.for_specialist ? "specialist" : "parent", sentForSelf: r.for_self === true };
 }
 
 /** The parent's currently open request to this specialist, if any (used to replace the form with a status). */
@@ -188,7 +187,7 @@ export async function canReceiveRequests(specialistId: string): Promise<boolean>
   if (!isUuid(specialistId)) return false;
   const { rows } = await db().query(
     `SELECT 1 FROM specialist_profiles p JOIN users u ON u.id = p.user_id
-      WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND u.role = 'specialist'`,
+      WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND ${hasProfessionalRoleSql("u.id")}`,
     [specialistId],
   );
   return rows.length === 1;

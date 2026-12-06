@@ -1,3 +1,4 @@
+import { isPerson } from "@/lib/auth/roles";
 import { SELF_NEEDS_CONSENT_VERSION } from "@/lib/auth/config";
 import { fail, ok, readJson } from "@/lib/auth/http";
 import { cabinetRead, cabinetRequest, logFailure } from "@/lib/cabinet/route";
@@ -10,7 +11,7 @@ import { parseSelfNeeds } from "@/lib/cabinet/validate";
 
 export async function GET() {
   try {
-    const g = await cabinetRead(["individual"], "self-needs");
+    const g = await cabinetRead(isPerson, "self-needs");
     if (!g.ok) return g.response;
     const s = await getSelfNeeds(g.user.id);
     return ok({ needs: s.needs, consentAt: s.consentAt });
@@ -22,7 +23,7 @@ export async function GET() {
 /** Replaces the notes: `{ needs: [...], consent: true }`; an empty list deletes them with the consent. */
 export async function POST(req: Request) {
   try {
-    const g = await cabinetRequest(req, ["individual"], "self-needs");
+    const g = await cabinetRequest(req, isPerson, "self-needs");
     if (!g.ok) return g.response;
     const parsed = parseSelfNeeds(await readJson(req));
     if (!parsed) return fail("invalid_input", 400);
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
 /** Deletes the notes and the consent. */
 export async function DELETE(req: Request) {
   try {
-    const g = await cabinetRequest(req, ["individual"], "self-needs");
+    const g = await cabinetRequest(req, isPerson, "self-needs");
     if (!g.ok) return g.response;
     await clearSelfNeeds(g.user.id);
     return ok();

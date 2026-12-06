@@ -5,12 +5,15 @@ import { CompareToggle } from "./compare";
 import { AvatarFace, ShieldIcon } from "./icons";
 import { ResponsiveDetails } from "./responsive-details";
 import styles from "./search.module.css";
+import { CityOptions } from "./city-options";
 
 type M = Messages["search"];
 type Props = {
   lang: Locale;
   m: M;
   mc: Messages["compare"];
+  /** Names of the professional roles shown on each card (ADR 0013). */
+  roleNames: Messages["accountRoles"]["names"];
   filters: SearchFilters;
   categories: Category[];
   result: SearchResult;
@@ -40,7 +43,7 @@ function priceText(c: SpecialistCard, m: M, lang: Locale) {
   return `${text} ${m.currency}`;
 }
 
-function Card({ c, m, mc, lang, back }: { c: SpecialistCard; m: M; mc: Messages["compare"]; lang: Locale; back: string }) {
+function Card({ c, m, mc, roleNames, lang, back }: { c: SpecialistCard; m: M; mc: Messages["compare"]; roleNames: Props["roleNames"]; lang: Locale; back: string }) {
   const tone = TONES[c.displayName.length % TONES.length];
   const href = `/${lang}/specialists/${c.id}?${new URLSearchParams({ back })}`;
   return (
@@ -55,6 +58,7 @@ function Card({ c, m, mc, lang, back }: { c: SpecialistCard; m: M; mc: Messages[
             </a>
           </h3>
           <p className={styles.cat}>{catName(c.categoryName, lang)}</p>
+          {c.roles.length > 0 ? <p className={styles.cat}>{c.roles.map((r) => roleNames[r]).join(" · ")}</p> : null}
         </div>
       </div>
 
@@ -183,7 +187,7 @@ function NeedsField({ m, kids, selected }: { m: M; kids: ScheduleChild[]; select
   );
 }
 
-export function SpecialistSearch({ lang, m, mc, filters, categories, result, base: basePath, kids, scheduleHref }: Props) {
+export function SpecialistSearch({ lang, m, mc, roleNames, filters, categories, result, base: basePath, kids, scheduleHref }: Props) {
   const base = basePath ?? `/${lang}/specialists`;
   const href = (o: Partial<SearchFilters>) => `${base}${buildQuery(filters, { page: 1, ...o })}`;
   const pageHref = (page: number) => `${base}${buildQuery(filters, { page })}`;
@@ -263,11 +267,7 @@ export function SpecialistSearch({ lang, m, mc, filters, categories, result, bas
             <label htmlFor="city">{m.city}</label>
             <select id="city" name="city" defaultValue={filters.city ?? ""} className={styles.control}>
               <option value="">{m.allCities}</option>
-              {Object.entries(m.cities).map(([slug, name]) => (
-                <option key={slug} value={slug}>
-                  {name}
-                </option>
-              ))}
+              <CityOptions cities={m.cities} countries={m.countries} />
             </select>
           </div>
 
@@ -367,7 +367,7 @@ export function SpecialistSearch({ lang, m, mc, filters, categories, result, bas
         ) : (
           <ul className={styles.grid}>
             {result.items.map((c) => (
-              <Card key={c.id} c={c} m={m} mc={mc} lang={lang} back={pageHref(result.page)} />
+              <Card key={c.id} c={c} m={m} mc={mc} roleNames={roleNames} lang={lang} back={pageHref(result.page)} />
             ))}
           </ul>
         )}

@@ -7,6 +7,8 @@ import { getMessages, hasLocale, localeNames, locales } from "@/lib/i18n";
 import { siteUrl } from "@/lib/site";
 import "../globals.css";
 
+const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+
 // Manrope is a modern geometric sans with Cyrillic; latin-ext covers Uzbek Latin letters.
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -47,9 +49,14 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
       description: m.meta.description,
       url: `/${lang}`,
       locale: localeNames[lang].og,
-      alternateLocale: locales.filter((l) => l !== lang).map((l) => localeNames[l].og),
+      // Both Uzbek scripts map to uz_UZ, so the list is de-duplicated (and never repeats the page's own locale).
+      alternateLocale: [...new Set(locales.map((l) => localeNames[l].og))].filter((og) => og !== localeNames[lang].og),
+      siteName: m.common.brand,
       type: "website",
     },
+    twitter: { card: "summary_large_image" },
+    // Google Search Console ownership check (HTML tag method); the code comes from Search Console, not a secret.
+    ...(googleVerification ? { verification: { google: googleVerification } } : {}),
   };
 }
 

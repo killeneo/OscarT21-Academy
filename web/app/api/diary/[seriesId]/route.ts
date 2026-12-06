@@ -1,3 +1,4 @@
+import { isClientOrProfessional } from "@/lib/auth/roles";
 import { afterResponse } from "@/lib/auth/background";
 import { fail, ok, readJson } from "@/lib/auth/http";
 import { cabinetRead, cabinetRequest, logFailure } from "@/lib/cabinet/route";
@@ -10,7 +11,7 @@ import { deliverEmails } from "@/lib/notifications/service";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/diary/[seriesId]">) {
   try {
-    const g = await cabinetRead(["parent", "individual", "specialist"], "diary");
+    const g = await cabinetRead(isClientOrProfessional, "diary");
     if (!g.ok) return g.response;
     const d = await loadDiary(g.user.id, (await ctx.params).seriesId);
     return d ? ok({ entries: d.entries, side: d.series.side, status: d.series.status }) : fail("not_found", 404);
@@ -22,7 +23,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/diary/[seriesId
 /** Creates or replaces the entry of a lesson date: `{ lessonDate: "YYYY-MM-DD", topic, homework?, grade?: 1..5, comment? }`. */
 export async function POST(req: Request, ctx: RouteContext<"/api/diary/[seriesId]">) {
   try {
-    const g = await cabinetRequest(req, ["parent", "individual", "specialist"], "diary", 200);
+    const g = await cabinetRequest(req, isClientOrProfessional, "diary", 200);
     if (!g.ok) return g.response;
     const { seriesId } = await ctx.params;
     // Ownership first, so a stranger cannot learn anything from validation errors.

@@ -1,3 +1,4 @@
+import { isProfessional } from "@/lib/auth/roles";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getSessionUser } from "@/lib/auth/session";
@@ -21,7 +22,7 @@ async function Body({ lang }: { lang: Locale }) {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(`/${lang}/verification`)}`);
 
-  const header = <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="verification" />;
+  const header = <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="verification" />;
   const top = (
     <header className={cabinet.top}>
       <div>
@@ -32,7 +33,7 @@ async function Body({ lang }: { lang: Locale }) {
     </header>
   );
 
-  const profile = user.role === "specialist" ? await ownProfile(user.id) : null;
+  const profile = isProfessional(user) ? await ownProfile(user.id) : null;
   if (!profile) {
     return (
       <>
@@ -40,8 +41,8 @@ async function Body({ lang }: { lang: Locale }) {
         <main id="main" className={cabinet.page}>
           {top}
           <section className={`${cabinet.card} ${v.section}`}>
-            <p className={cabinet.muted}>{user.role === "specialist" ? t.noProfile : t.onlySpecialists}</p>
-            {user.role === "specialist" ? (
+            <p className={cabinet.muted}>{isProfessional(user) ? t.noProfile : t.onlySpecialists}</p>
+            {isProfessional(user) ? (
               <a href={`/${lang}/onboarding`} className={cabinet.linkAll}>
                 {t.fillProfile} <ArrowIcon className={cabinet.arrow} />
               </a>

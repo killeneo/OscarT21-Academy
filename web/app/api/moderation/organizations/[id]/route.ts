@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/auth/roles";
 import { afterResponse } from "@/lib/auth/background";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
@@ -14,13 +15,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/moderation/orga
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "moderator" && user.role !== "admin") return fail("not_found", 404);
+    if (!isStaff(user)) return fail("not_found", 404);
     if (!(await allow(`moderation:user:${user.id}`, 300, 3600))) return fail("rate_limited", 429);
     const body = await readJson(req);
     if (!body || !isOrgAction(body.action)) return fail("invalid_input", 400);
     const reason = multilineText(body.reason, 1000);
     if (reason === null) return fail("invalid_input", 400);
-    const r = await decideOrganization({ id: user.id, role: user.role }, (await ctx.params).id, body.action, reason);
+    const r = await decideOrganization(user, (await ctx.params).id, body.action, reason);
     if (!r.ok) return cabinetFailure(r.error);
     const { notices } = r.value;
     afterResponse("notification e-mail", () => deliverEmails(notices));

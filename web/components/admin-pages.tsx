@@ -1,7 +1,9 @@
+import { isAdmin, isPersonRole } from "@/lib/auth/roles";
+import { accountLabel } from "./role-labels";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { listAudit, listCategoriesForAdmin, listUsers } from "@/lib/admin/service";
-import { ADMIN_PAGE_SIZE, CATEGORY_LOCALES, parseUserFilters, ROLES, USER_STATUSES, type UserFilters } from "@/lib/admin/validate";
+import { ADMIN_PAGE_SIZE, CATEGORY_LOCALES, parseUserFilters, ROLE_FILTERS, USER_STATUSES, type UserFilters } from "@/lib/admin/validate";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import { getMessages, localeNames, type Locale, type Messages } from "@/lib/i18n";
 import { AppHeader } from "./app-header";
@@ -21,7 +23,7 @@ const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace
 export async function adminOnly(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (user.role !== "admin") notFound();
+  if (!isAdmin(user)) notFound();
   return user;
 }
 
@@ -29,7 +31,7 @@ export function Frame({ lang, user, section, m, children }: { lang: Locale; user
   const t = m.admin;
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="admin" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="admin" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -111,9 +113,9 @@ async function UsersBody({ lang, searchParams }: { lang: Locale; searchParams: P
             <label htmlFor="adm-role">{t.users.role}</label>
             <select id="adm-role" name="role" className={v.input} defaultValue={f.role ?? ""}>
               <option value="">{t.users.anyRole}</option>
-              {ROLES.map((r) => (
+              {ROLE_FILTERS.map((r) => (
                 <option key={r} value={r}>
-                  {t.roles[r]}
+                  {isPersonRole(r) ? m.accountRoles.names[r] : m.accountRoles.kinds[r]}
                 </option>
               ))}
             </select>
@@ -169,7 +171,7 @@ async function UsersBody({ lang, searchParams }: { lang: Locale; searchParams: P
                 </div>
                 <div>
                   <dt>{t.users.role}</dt>
-                  <dd>{t.roles[u.role]}</dd>
+                  <dd>{accountLabel(m.accountRoles, u)}</dd>
                 </div>
                 <div>
                   <dt>{t.users.registered}</dt>
@@ -180,7 +182,7 @@ async function UsersBody({ lang, searchParams }: { lang: Locale; searchParams: P
                 <p className={v.hint} style={{ marginTop: 12 }}>
                   {t.users.you}
                 </p>
-              ) : u.role === "admin" ? null : (
+              ) : u.accountKind === "admin" ? null : (
                 <UserStatusAction m={t} userId={u.id} status={u.status} userName={u.displayName || u.email || u.id} />
               )}
             </li>
@@ -246,7 +248,7 @@ async function AuditBody({ lang, searchParams }: { lang: Locale; searchParams: P
     const key = a.replace(".", "_");
     return Object.hasOwn(t.audit.actions, key) ? t.audit.actions[key as keyof typeof t.audit.actions] : a;
   };
-  const roleLabel = (r: string | null) => (r && Object.hasOwn(t.roles, r) ? t.roles[r as keyof typeof t.roles] : "");
+  const roleLabel = (k: string | null) => (k && Object.hasOwn(m.accountRoles.kinds, k) ? m.accountRoles.kinds[k as keyof typeof m.accountRoles.kinds] : "");
 
   return (
     <Frame lang={lang} user={user} section="audit" m={m}>

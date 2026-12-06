@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/auth/roles";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
@@ -15,7 +16,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/moderation/requ
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "moderator" && user.role !== "admin") return fail("not_found", 404);
+    if (!isStaff(user)) return fail("not_found", 404);
     if (!(await allow(`moderation-chat:user:${user.id}`, 60, 3600))) return fail("rate_limited", 429);
     const body = await readJson(req);
     const reason = body ? parseModerationReason(body.reason) : null;

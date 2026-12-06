@@ -34,6 +34,10 @@ export type ErrorCode =
   | "already_exists"
   | "limit_reached"
   | "chat_closed"
+  | "roles_required"
+  | "open_requests"
+  | "open_client_requests"
+  | "open_child_requests"
   | "slot_taken"
   | "translation_failed"
   | "server_error";

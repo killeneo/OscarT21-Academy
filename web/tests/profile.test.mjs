@@ -28,7 +28,13 @@ test("parent needs only a known city", () => {
 
 test("organization requires name and a valid type", () => {
   const ok = parseOnboarding("organization", { city: "samarkand", name: " School 5 ", orgType: "school" }, isCity);
-  assert.deepEqual(ok, { ok: true, role: "organization", data: { name: "School 5", orgType: "school", city: "samarkand" } });
+  assert.deepEqual(ok, { ok: true, role: "organization", data: { name: "School 5", orgType: "school", city: "samarkand", audiences: null } }, "no list sent: kept as stored");
+  const withAud = parseOnboarding("organization", { city: "samarkand", name: "X", orgType: "ngo", audiences: ["vision", "hearing", "vision"] }, isCity);
+  assert.deepEqual(withAud.data.audiences, ["hearing", "vision"]);
+  assert.deepEqual(parseOnboarding("organization", { city: "samarkand", name: "X", orgType: "ngo", audiences: [] }, isCity).data.audiences, []);
+  for (const audiences of [["blind"], "vision", null, [1]]) {
+    assert.equal(parseOnboarding("organization", { city: "samarkand", name: "X", orgType: "ngo", audiences }, isCity).ok, false, JSON.stringify(audiences));
+  }
   assert.equal(parseOnboarding("organization", { city: "samarkand", name: "", orgType: "school" }, isCity).ok, false);
   assert.equal(parseOnboarding("organization", { city: "samarkand", name: "X", orgType: "bank" }, isCity).ok, false);
 });

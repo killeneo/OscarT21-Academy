@@ -17,13 +17,17 @@ import { SiteHeader } from "@/components/site-header";
 import { SpecialistHome } from "@/components/specialist-home";
 import { ParentLessons } from "@/components/parent-lessons";
 import { getSessionUser } from "@/lib/auth/session";
-import { getMessages, hasLocale, type Locale } from "@/lib/i18n";
-import { isClient } from "@/lib/auth/roles";
+import { getMessages, hasLocale, localeNames, type Locale } from "@/lib/i18n";
+import { isClient, isProfessional } from "@/lib/auth/roles";
+import { landingJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+import { siteUrl } from "@/lib/site";
 
 function Landing({ lang }: { lang: Locale }) {
   const m = getMessages(lang);
   return (
     <>
+      <JsonLd data={landingJsonLd(lang, localeNames[lang].html, { brand: m.common.brand, ...m.meta }, siteUrl)} />
       <a className="skip-link" href="#main">
         {m.common.skipToContent}
       </a>
@@ -51,10 +55,10 @@ function Landing({ lang }: { lang: Locale }) {
 async function Home({ lang, searchParams }: { lang: Locale; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getSessionUser().catch(() => null);
   if (!user) return <Landing lang={lang} />;
-  // Specialists have no use for the specialist catalog: their start page is the week of their lessons.
-  if (user.role === "specialist") return <SpecialistHome lang={lang} user={user} />;
+  // Professionals start on the week of their lessons; if they also look for a specialist, the catalog is at /specialists.
+  if (isProfessional(user)) return <SpecialistHome lang={lang} user={user} />;
   // Parents see their child's lessons above the catalog (nothing while there are none).
-  const before = isClient(user.role) ? <ParentLessons lang={lang} m={getMessages(lang)} user={user} /> : null;
+  const before = isClient(user) ? <ParentLessons lang={lang} m={getMessages(lang)} user={user} /> : null;
   return <CatalogView lang={lang} user={user} query={await searchParams} base={`/${lang}`} before={before} />;
 }
 

@@ -379,6 +379,14 @@
   border-radius: var(--radius-pill);
 }
 
+/* Link from the account card to the "My roles" settings (ADR 0013). */
+.rolesLink {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
 .facts {
   display: grid;
   margin-bottom: 20px;

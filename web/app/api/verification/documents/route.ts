@@ -1,3 +1,4 @@
+import { isProfessional } from "@/lib/auth/roles";
 import { fail, hasSameOrigin, ok, readLimitedBytes } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "specialist") return fail("forbidden", 403);
+    if (!isProfessional(user)) return fail("forbidden", 403);
     if (!(await allow(`verification-upload:user:${user.id}`, 30, 3600))) return fail("rate_limited", 429);
 
     const kind = req.headers.get("x-document-kind");
