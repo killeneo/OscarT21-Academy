@@ -16,6 +16,8 @@ const MAIN_ROLES: readonly PersonRole[] = ["parent", "specialist", "client"];
  * have it keep it (it is preserved when other roles change); new sign-ups start without it.
  */
 const HIDDEN_ROLES: readonly PersonRole[] = ["learner"];
+/** The roles under which one's own features are offered at sign-up. */
+const FEATURE_ROLES: readonly PersonRole[] = ["client", "specialist"];
 const MORE_ROLES: readonly PersonRole[] = PERSON_ROLES.filter((r) => !MAIN_ROLES.includes(r) && !HIDDEN_ROLES.includes(r));
 
 type GroupTexts = Messages["badges"]["options"]["features"];
@@ -32,7 +34,7 @@ type Props = {
   errorId?: string;
   invalid?: boolean;
   /**
-   * Sign-up only: optional groups under "for myself" (one's own features, with their consent) and under
+   * Sign-up only: optional groups under "for myself" or "specialist" (one's own features, with their consent) and under
    * "organization" (who it works with). Left out in settings, which has its own badges section.
    */
   details?: {
@@ -58,12 +60,17 @@ export function RolePicker({ m, value, onChange, allowOrganization, legend, erro
   // The personal roles to restore when the organization box is unticked again.
   const lastRoles = useRef<PersonRole[]>(roles);
   const [moreOpen, setMoreOpen] = useState(() => roles.some((r) => MORE_ROLES.includes(r)));
+  const [featuresOpen, setFeaturesOpen] = useState(() => (details?.value.features.length ?? 0) > 0);
+  // One's own features are asked once: under "specialist" (behind a button) when it is ticked, else under "for myself".
+  const featuresUnder: PersonRole | null = roles.includes("specialist") ? "specialist" : roles.includes("client") ? "client" : null;
 
   const toggle = (r: PersonRole, on: boolean) => {
     const next = on ? [...roles, r] : roles.filter((x) => x !== r);
     onChange({ kind: "person", roles: PERSON_ROLES.filter((x) => next.includes(x)) });
-    // Unticking "for myself" drops the features ticked under it, with their consent.
-    if (r === "client" && !on && details) details.onChange({ ...details.value, features: [], consent: false });
+    // Unticking the last of "for myself" and "specialist" drops the features ticked under it, with their consent.
+    if (!on && details && FEATURE_ROLES.includes(r) && !next.some((x) => FEATURE_ROLES.includes(x))) {
+      details.onChange({ ...details.value, features: [], consent: false });
+    }
   };
 
   const card = (r: PersonRole) => (
@@ -101,8 +108,19 @@ export function RolePicker({ m, value, onChange, allowOrganization, legend, erro
       {MAIN_ROLES.map((r) => (
         <div key={r} className={styles.choiceItem}>
           {card(r)}
-          {r === "client" && details && roles.includes("client") ? (
-            <FeaturesGroup uid={uid} m={m} details={details} />
+          {details && r === featuresUnder && r === "client" ? <FeaturesGroup uid={uid} m={m} details={details} /> : null}
+          {details && r === featuresUnder && r === "specialist" ? (
+            <details
+              className={styles.featuresToggle}
+              open={featuresOpen || details.consentInvalid === true}
+              onToggle={(e) => setFeaturesOpen(e.currentTarget.open)}
+            >
+              <summary>
+                {m.featuresToggle}
+                {details.value.features.length > 0 ? ` (${m.selected}: ${details.value.features.length})` : ""}
+              </summary>
+              <FeaturesGroup uid={uid} m={m} details={details} />
+            </details>
           ) : null}
         </div>
       ))}

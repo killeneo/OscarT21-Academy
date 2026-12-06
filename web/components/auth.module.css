@@ -586,6 +586,31 @@
   margin-bottom: 8px;
 }
 
+/* One's own features under the "specialist" card: a button that unfolds them. */
+.featuresToggle {
+  margin: 0 0 0 18px;
+}
+
+.featuresToggle > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 4px;
+  font-weight: 700;
+  color: var(--forest);
+  cursor: pointer;
+}
+
+.featuresToggle > summary:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.featuresToggle > .subGroup {
+  margin-left: 0;
+}
+
 .subGroup {
   display: grid;
   gap: 6px;

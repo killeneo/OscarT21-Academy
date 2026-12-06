@@ -1896,6 +1896,7 @@ export const en: Messages = {
     },
     more: "Other roles: tutor, expert, mentor, looking for work",
     organization: { label: "I represent an organization", hint: "School, center or NGO. An organization account cannot be combined with personal roles." },
+    featuresToggle: "Add my features (optional)",
     features: { legend: "My features (optional)", hint: "You can leave this empty. Only you see these marks; you decide in settings whether to show them on your profile." },
     featuresConsent: "I agree that the platform stores the marks about my features",
     featuresConsentHint: "Needed only if something is ticked. You can delete the marks and the consent in settings.",

@@ -1897,6 +1897,7 @@ export const kaa: Messages = {
     },
     more: "Basqa roller: tyutor, ekspert, mentor, jumıs izlew",
     organization: { label: "Men shólkem wákilimen", hint: "Mektep, oray yamasa NNT. Shólkem akkauntı jeke roller menen biriktirilmeydi." },
+    featuresToggle: "Ózgesheliklerimdi kórsetiw (májbúriy emes)",
     features: { legend: "Meniń ózgesheliklerim (májbúriy emes)", hint: "Hesh nárse belgilemewge boladı. Belgilerdi tek siz kóresiz; olardı profilde kórsetiw yamasa kórsetpewdi sazlawlarda sheshesiz." },
     featuresConsent: "Platformanıń ózgesheliklerim haqqındaǵı belgilerdi saqlawına razıman",
     featuresConsentHint: "Tek bir nárse belgilengen bolsa kerek. Belgiler menen razılıqtı sazlawlarda óshiriwge boladı.",

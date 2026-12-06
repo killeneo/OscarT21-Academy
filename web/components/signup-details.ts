@@ -16,14 +16,18 @@ export const DETAIL_GROUPS = ORG_AUDIENCES;
 const KEY = "ayra.signup-details";
 const TTL_MS = 24 * 60 * 60 * 1000;
 
+/** One's own features are offered to a person signing up for themselves or as a specialist. */
+export const featuresOffered = (choice: SignupChoice) =>
+  choice.kind === "person" && (choice.roles.includes("client") || choice.roles.includes("specialist"));
+
 /** Features ticked without the consent: the form must not be sent (the consent box is the error target). */
 export const featuresNeedConsent = (choice: SignupChoice, d: SignupDetails) =>
-  choice.kind === "person" && choice.roles.includes("client") && d.features.length > 0 && !d.consent;
+  featuresOffered(choice) && d.features.length > 0 && !d.consent;
 
 /** Keeps what this choice uses, or removes the entry when there is nothing to keep. */
 export function savePendingDetails(choice: SignupChoice, d: SignupDetails) {
   try {
-    const features = choice.kind === "person" && choice.roles.includes("client") && d.consent ? d.features : [];
+    const features = featuresOffered(choice) && d.consent ? d.features : [];
     const audiences = choice.kind === "organization" ? d.audiences : [];
     if (features.length + audiences.length === 0) {
       localStorage.removeItem(KEY);
