@@ -6,9 +6,9 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   // The CSP has to allow inline scripts (Next.js bootstrap), so raw-HTML sinks are the XSS line of defence:
-  // the only one allowed is the static settings script in the locale layout.
+  // the only ones allowed are the static settings script in the locale layout and the escaped JSON-LD component.
   { rules: { "react/no-danger": "error" } },
-  { files: ["app/[[]lang]/layout.tsx"], rules: { "react/no-danger": "off" } },
+  { files: ["app/[[]lang]/layout.tsx", "components/json-ld.tsx"], rules: { "react/no-danger": "off" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

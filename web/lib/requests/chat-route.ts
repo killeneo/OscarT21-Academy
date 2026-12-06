@@ -1,7 +1,7 @@
 // Shared checks of the request chat API routes. Server-only.
 import { fail, hasSameOrigin } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
-import { isClient } from "@/lib/auth/roles";
+import { isClientOrProfessional } from "@/lib/auth/roles";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import type { ChatError } from "./chat-service";
 import { isUuid } from "./validate";
@@ -22,7 +22,7 @@ export async function chatRequest(
   const user = await getSessionUser();
   if (!user) return { ok: false, response: fail("unauthorized", 401) };
   const { id } = await params;
-  if ((!isClient(user.role) && user.role !== "specialist") || !isUuid(id)) return { ok: false, response: fail("not_found", 404) };
+  if (!isClientOrProfessional(user) || !isUuid(id)) return { ok: false, response: fail("not_found", 404) };
   if (!(await allow(`${opts.scope}:user:${user.id}`, opts.limit, opts.windowSeconds))) return { ok: false, response: fail("rate_limited", 429) };
   return { ok: true, user, requestId: id.toLowerCase() };
 }

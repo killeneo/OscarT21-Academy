@@ -20,7 +20,8 @@ import { loadRoleProfile } from "./role-profile-data";
 import { AccountForm, PasswordForm } from "./settings-forms";
 import cabinet from "./cabinet.module.css";
 import styles from "./profile.module.css";
-import { isClient, isSelfServiceRole } from "@/lib/auth/roles";
+import { isClient, isParent, isPerson, isProfessional, profileKind } from "@/lib/auth/roles";
+import { RolesEditor } from "./roles-editor";
 
 /** Settings of the signed-in user, for every role. Everything shown and saved here is the user's own. */
 async function Body({ lang }: { lang: Locale }) {
@@ -31,17 +32,21 @@ async function Body({ lang }: { lang: Locale }) {
 
   const { rows } = await db().query<{ has_password: boolean }>("SELECT password_hash IS NOT NULL AS has_password FROM users WHERE id = $1", [user.id]);
   const hasPassword = rows[0]?.has_password === true;
-  const selfRole = isSelfServiceRole(user.role) ? user.role : null;
+  // Sections follow every role the person has (ADR 0013); the questionnaire is the one of `profileKind`.
+  const selfRole = profileKind(user);
+  const person = isPerson(user);
+  const professional = isProfessional(user);
   const profile = selfRole ? await loadRoleProfile(user, lang) : null;
   const prefs = await notificationPreferences(user.id);
   const n = m.notifications;
   const currentYear = new Date().getUTCFullYear();
-  const services = selfRole === "specialist" && profile?.specialistProfileId ? await listServices(profile.specialistProfileId) : null;
-  const specialistNeeds = selfRole === "specialist" && profile?.specialistProfileId ? await getSpecialistNeeds(user.id) : null;
+  const services = professional && profile?.specialistProfileId ? await listServices(profile.specialistProfileId) : null;
+  const specialistNeeds = professional && profile?.specialistProfileId ? await getSpecialistNeeds(user.id) : null;
   const nf = new Intl.NumberFormat(localeNames[lang].numbers, { maximumFractionDigits: 0 });
-  const children = selfRole === "parent" ? await listChildren(user.id) : null;
-  const selfNeeds = selfRole === "individual" ? await getSelfNeeds(user.id) : null;
-  const ownBadges = selfRole === "individual" || selfRole === "specialist" ? await getOwnBadges(user.id) : null;
+  const children = isParent(user) ? await listChildren(user.id) : null;
+  // Notes about needs and badges are open to every person, whatever their roles: they never decide a role.
+  const selfNeeds = person ? await getSelfNeeds(user.id) : null;
+  const ownBadges = person ? await getOwnBadges(user.id) : null;
   const childBadges = children && children.length > 0 ? await listChildBadges(user.id) : null;
   const dateFmt = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "long" });
   const childCategories = children ? (await listCategories()).map((c) => ({ slug: c.slug, name: c.name[lang] ?? c.name.ru })) : [];
@@ -49,7 +54,7 @@ async function Body({ lang }: { lang: Locale }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="settings" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="settings" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -73,6 +78,16 @@ async function Body({ lang }: { lang: Locale }) {
             <p className={styles.cardIntro}>{s.emailNote}</p>
             <AccountForm m={m.auth} s={s} displayName={user.displayName} />
           </section>
+
+          {person ? (
+            <section id="roles" className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-roles">
+              <h2 id="set-roles" className={cabinet.cardTitle}>
+                {m.rolesSettings.title}
+              </h2>
+              <p className={styles.cardIntro}>{m.rolesSettings.intro}</p>
+              <RolesEditor m={m.rolesSettings} roleTexts={m.accountRoles} initial={user.roles} />
+            </section>
+          ) : null}
 
           <section className={cabinet.card} aria-labelledby="set-password">
             <h2 id="set-password" className={cabinet.cardTitle}>
@@ -147,7 +162,7 @@ async function Body({ lang }: { lang: Locale }) {
             </section>
           ) : null}
 
-          {ownBadges && (selfRole === "individual" || selfRole === "specialist") ? (
+          {ownBadges ? (
             <section className={`${cabinet.card} ${styles.settingsWide}`} aria-labelledby="set-badges">
               <h2 id="set-badges" className={cabinet.cardTitle}>
                 {m.badges.title}
@@ -155,7 +170,7 @@ async function Body({ lang }: { lang: Locale }) {
               <p className={styles.cardIntro}>{m.badges.intro}</p>
               <BadgesEditor
                 m={m.badges}
-                mode={selfRole}
+                mode={professional ? "specialist" : "individual"}
                 initial={ownBadges}
                 consentAt={ownBadges.consentAt ? dateFmt.format(ownBadges.consentAt) : null}
                 url="/api/profile/badges"
@@ -219,11 +234,13 @@ async function Body({ lang }: { lang: Locale }) {
                 m={m.onboarding}
                 auth={m.auth}
                 cities={m.search.cities}
+        countries={m.search.countries}
                 categories={profile.categories}
                 initial={profile.initial}
                 lock={profile.lock}
                 mode="settings"
-                needsVerification={!isClient(selfRole) && user.email !== null && !user.emailVerified}
+                groups={m.badges.options.features}
+                needsVerification={!isClient(user) && user.email !== null && !user.emailVerified}
               />
             </section>
           ) : (

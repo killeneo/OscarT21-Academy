@@ -1,3 +1,4 @@
+import { isProfessional } from "@/lib/auth/roles";
 import { fail, hasSameOrigin, ok } from "@/lib/auth/http";
 import { getSessionUser } from "@/lib/auth/session";
 import { attachmentHeader } from "@/lib/verification/files";
@@ -12,7 +13,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/verification/do
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
     const { id } = await ctx.params;
-    const doc = await readDocument({ id: user.id, role: user.role }, id);
+    const doc = await readDocument(user, id);
     if (!doc) return fail("not_found", 404);
     return new Response(new Uint8Array(doc.bytes), {
       status: 200,
@@ -39,7 +40,7 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/verification/
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "specialist") return fail("forbidden", 403);
+    if (!isProfessional(user)) return fail("forbidden", 403);
     const { id } = await ctx.params;
     const result = await deleteDocument(user.id, id);
     if (!result.ok) {

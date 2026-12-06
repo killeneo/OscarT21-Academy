@@ -2,18 +2,21 @@
 // Run: npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLIENT_ROLES, isClient, isSelfServiceRole } from "../lib/auth/roles.ts";
+import { CLIENT_ROLES, isClient, isSelfService } from "../lib/auth/roles.ts";
 import { SELF_NEEDS, parseSelfNeeds } from "../lib/cabinet/validate.ts";
 import { parseA11y, readA11y } from "../lib/profile/a11y.ts";
 import { parseOnboarding } from "../lib/profile/validate.ts";
 
-test("individual is a self-service client role; staff roles are not self-service", () => {
-  assert.deepEqual([...CLIENT_ROLES], ["parent", "individual"]);
-  assert.ok(isClient("individual") && isClient("parent"));
-  for (const r of ["specialist", "organization", "moderator", "admin", "", null, "Individual"]) assert.equal(isClient(r), false, String(r));
-  assert.ok(isSelfServiceRole("individual"));
-  assert.equal(isSelfServiceRole("moderator"), false);
-  assert.equal(isSelfServiceRole("admin"), false);
+const person = (...roles) => ({ accountKind: "person", roles });
+
+test("looking for help for oneself is a client role of a person; staff are not self-service", () => {
+  assert.deepEqual([...CLIENT_ROLES], ["client", "parent"]);
+  assert.ok(isClient(person("client")) && isClient(person("parent")) && isClient(person("learner", "expert", "client")));
+  assert.equal(isClient(person("learner", "specialist")), false);
+  for (const kind of ["organization", "moderator", "admin"]) assert.equal(isClient({ accountKind: kind, roles: ["client"] }), false, kind);
+  assert.ok(isSelfService(person("learner")));
+  assert.equal(isSelfService({ accountKind: "moderator", roles: [] }), false);
+  assert.equal(isSelfService({ accountKind: "admin", roles: [] }), false);
   // Sign-up with a staff role through the request body is covered by the black-box suite (security.test.mjs).
 });
 

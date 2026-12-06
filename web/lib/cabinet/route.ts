@@ -1,17 +1,21 @@
 // Shared checks of the cabinet API routes. Server-only.
 import { fail, hasSameOrigin } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
+import type { RoleHolder } from "@/lib/auth/roles";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import type { CabinetError } from "./service";
 
+/** Who may use a route: a check of `lib/auth/roles.ts` such as `isClient` or `isProfessional` (ADR 0013). */
+export type Access = (user: RoleHolder) => boolean;
+
 type Guard = { ok: true; user: SessionUser } | { ok: false; response: Response };
 
-/** Same origin, a session, one of `roles` (403 otherwise) and a per-user rate limit for `scope`. */
-export async function cabinetRequest(req: Request, roles: string[], scope: string, limit = 120): Promise<Guard> {
+/** Same origin, a session, `access` (403 otherwise) and a per-user rate limit for `scope`. */
+export async function cabinetRequest(req: Request, access: Access, scope: string, limit = 120): Promise<Guard> {
   if (!hasSameOrigin(req)) return { ok: false, response: fail("forbidden_origin", 403) };
   const user = await getSessionUser();
   if (!user) return { ok: false, response: fail("unauthorized", 401) };
-  if (!roles.includes(user.role)) return { ok: false, response: fail("forbidden", 403) };
+  if (!access(user)) return { ok: false, response: fail("forbidden", 403) };
   if (!(await allow(`${scope}:user:${user.id}`, limit, 3600))) return { ok: false, response: fail("rate_limited", 429) };
   return { ok: true, user };
 }
@@ -20,10 +24,10 @@ export async function cabinetRequest(req: Request, roles: string[], scope: strin
  * The same checks for a read (GET): browsers send no Origin on same-origin GETs, so there is no origin check; reads
  * change nothing, the session cookie is SameSite=Lax and the answer is `no-store` JSON of the user's own data.
  */
-export async function cabinetRead(roles: string[], scope: string, limit = 300): Promise<Guard> {
+export async function cabinetRead(access: Access, scope: string, limit = 300): Promise<Guard> {
   const user = await getSessionUser();
   if (!user) return { ok: false, response: fail("unauthorized", 401) };
-  if (!roles.includes(user.role)) return { ok: false, response: fail("forbidden", 403) };
+  if (!access(user)) return { ok: false, response: fail("forbidden", 403) };
   if (!(await allow(`${scope}:read:user:${user.id}`, limit, 3600))) return { ok: false, response: fail("rate_limited", 429) };
   return { ok: true, user };
 }

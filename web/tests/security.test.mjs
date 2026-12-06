@@ -932,7 +932,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     }
     async function moderator() {
       const r = await register();
-      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [r.email]);
+      await db.query("UPDATE users SET account_kind = 'moderator' WHERE email = $1", [r.email]);
       return r;
     }
     const profileRow = async (id) => (await db.query("SELECT verification_status, is_published FROM specialist_profiles WHERE id = $1", [id])).rows[0];
@@ -1060,7 +1060,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
 
       // A specialist who later becomes a moderator cannot decide on the own profile.
       const turncoat = await submitted();
-      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [turncoat.email]);
+      await db.query("UPDATE users SET account_kind = 'moderator' WHERE email = $1", [turncoat.email]);
       assert.equal((await decide(turncoat.profileId, { action: "approve" }, turncoat.session)).status, 404);
       assert.ok(await looksMissing(await fetch(`${BASE}/ru/moderation/${turncoat.profileId}`, { headers: { Cookie: turncoat.session } })));
     });
@@ -1108,9 +1108,16 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
 
   describe("administration panel", () => {
     const letters = () => Array.from({ length: 8 }, () => String.fromCharCode(97 + randomInt(26))).join("");
+    // `role` is an account kind (moderator, organization) or a person role (parent, specialist); ADR 0013.
     async function withRole(role) {
       const r = await register();
-      await db.query("UPDATE users SET role = $2 WHERE email = $1", [r.email, role]);
+      if (["moderator", "admin", "organization"].includes(role)) {
+        await db.query("UPDATE users SET account_kind = $2::account_kind WHERE email = $1", [r.email, role]);
+      } else {
+        const id = (await db.query("SELECT id FROM users WHERE email = $1", [r.email])).rows[0].id;
+        await db.query("DELETE FROM user_roles WHERE user_id = $1", [id]);
+        await db.query("INSERT INTO user_roles (user_id, role) VALUES ($1, $2::person_role)", [id, role]);
+      }
       return r;
     }
     const userId = async (email) => (await db.query("SELECT id FROM users WHERE email = $1", [email])).rows[0].id;
@@ -1336,7 +1343,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       await post("/api/profile/onboarding", p, { cookie: spec.session });
       const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'awaiting_moderation' WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
       const mod = await register();
-      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [mod.email]);
+      await db.query("UPDATE users SET account_kind = 'moderator' WHERE email = $1", [mod.email]);
       assert.equal((await post(`/api/moderation/specialists/${rows[0].id}`, { action: "request_documents", reason: "Need the supplement" }, { cookie: mod.session })).status, 200);
       assert.deepEqual(await own(spec.email), [{ kind: "verification_decision", status: "needs_documents", read: false }]);
       assert.deepEqual(await own(mod.email), []);
@@ -1386,7 +1393,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     }
     async function staff(role = "moderator") {
       const r = await register();
-      await db.query("UPDATE users SET role = $2 WHERE email = $1", [r.email, role]);
+      await db.query("UPDATE users SET account_kind = $2::account_kind WHERE email = $1", [r.email, role]);
       return r;
     }
     /** A request from a new parent to a new specialist; accepted unless told otherwise. */
@@ -1922,7 +1929,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
 
       assert.equal((await post("/api/organization/submit", {}, { cookie: org.session })).status, 200);
       const mod = await register();
-      await db.query("UPDATE users SET role = 'moderator' WHERE email = $1", [mod.email]);
+      await db.query("UPDATE users SET account_kind = 'moderator' WHERE email = $1", [mod.email]);
       assert.equal((await post(`/api/moderation/organizations/${orgId}`, { action: "approve" }, { cookie: parent.session })).status, 404);
       assert.equal((await post(`/api/moderation/organizations/${orgId}`, { action: "reject", reason: " " }, { cookie: mod.session })).status, 400);
       assert.equal((await post(`/api/moderation/organizations/${orgId}`, { action: "approve" }, { cookie: mod.session })).status, 200);
@@ -2482,17 +2489,21 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       const me = await individual();
       const parent = await register();
       const spec = await register(uniq(), { role: "specialist" });
+      const org = await register(uniq(), { role: "organization" });
       const url = "/api/profile/self-needs";
       assert.deepEqual((await call("GET", url, { cookie: me.session })).json.needs, []);
       assert.equal((await call("GET", url)).status, 401);
+      // Every person may keep own notes (ADR 0013); an organization account has none.
+      assert.equal((await call("GET", url, { cookie: org.session })).status, 403);
+      assert.equal((await post(url, { needs: ["pace"], consent: true }, { cookie: org.session })).status, 403);
       for (const other of [parent, spec]) {
-        assert.equal((await call("GET", url, { cookie: other.session })).status, 403);
-        assert.equal((await post(url, { needs: ["pace"], consent: true }, { cookie: other.session })).status, 403);
+        assert.deepEqual((await call("GET", url, { cookie: other.session })).json.needs, [], "nobody sees someone else's notes");
       }
       assert.equal((await post(url, { needs: ["pace"] }, { cookie: me.session })).status, 400, "no consent");
       assert.equal((await post(url, { needs: ["other"], consent: true }, { cookie: me.session })).status, 400, "no free text");
       assert.equal((await post(url, { needs: ["pace"], consent: true }, { cookie: me.session, origin: "https://evil.example" })).status, 403);
       assert.equal((await post(url, { needs: ["speech", "pace"], consent: true }, { cookie: me.session })).status, 200);
+      for (const other of [parent, spec]) assert.deepEqual((await call("GET", url, { cookie: other.session })).json.needs, [], "still own notes only");
       const row = (await db.query("SELECT needs, needs_consent_version, needs_consent_at IS NOT NULL AS consented FROM individual_profiles WHERE user_id = (SELECT id FROM users WHERE email = $1)", [me.email])).rows[0];
       assert.deepEqual(row, { needs: ["speech", "pace"], needs_consent_version: "2026-12-draft", consented: true });
       // The database itself refuses notes without a consent.
@@ -2514,6 +2525,144 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.deepEqual((await call("GET", url, { cookie: me.session })).json, { ok: true, signedIn: true, prefs });
       const other = await register();
       assert.deepEqual((await call("GET", url, { cookie: other.session })).json.prefs, null, "another account's settings are its own");
+    });
+  });
+
+  describe("multiple roles (ADR 0013)", () => {
+    const idOf = async (email) => (await db.query("SELECT id FROM users WHERE email = $1", [email])).rows[0].id;
+    const rolesOf = async (email) => (await db.query("SELECT array_agg(role::text ORDER BY role) AS r FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = $1)", [email])).rows[0].r ?? [];
+    const kindOf = async (email) => (await db.query("SELECT account_kind::text AS k, role::text AS legacy FROM users WHERE email = $1", [email])).rows[0];
+    const setRoles = (roles, cookie, extra = {}) => post("/api/profile/roles", { roles, ...extra }, { cookie });
+    const person = (roles) => register(uniq(), { role: undefined, roles });
+
+    async function published(roles = ["specialist"]) {
+      const spec = await person(roles);
+      assert.equal(spec.status, 201, spec.text);
+      const p = { displayName: `Spec ${randomBytes(3).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      const { rows } = await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE user_id = (SELECT id FROM users WHERE email = $1) RETURNING id", [spec.email]);
+      return { ...spec, profileId: rows[0].id };
+    }
+    const request = async (spec, who, extra = {}) =>
+      post("/api/requests", { specialistId: spec.profileId, contactName: "Anna", contactPhone: "+998901234567", helpDirection: await categorySlug(), preferredFormat: "online", contactTime: "", comment: "", ...extra }, { cookie: who.session });
+
+    test("sign-up with several roles; staff kinds and unknown roles are refused", async () => {
+      const r = await person(["expert", "learner", "client", "expert"]);
+      assert.equal(r.status, 201, r.text);
+      assert.deepEqual(await rolesOf(r.email), ["learner", "client", "expert"], "in the fixed role order");
+      assert.deepEqual(await kindOf(r.email), { k: "person", legacy: "specialist" }, "users.role follows for rollback");
+      const me = await (await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: r.session } })).json();
+      assert.equal(me.user?.accountKind ?? me.accountKind, "person");
+      for (const roles of [[], ["admin"], ["moderator"], ["learner", "root"], "learner", null]) {
+        const bad = await person(roles);
+        assert.equal(bad.status, 400, JSON.stringify(roles));
+      }
+      const empty = await person([]);
+      assert.equal(empty.json?.error?.code, "roles_required");
+      for (const accountKind of ["admin", "moderator", "ADMIN"]) {
+        const sneaky = await register(uniq(), { role: undefined, accountKind, roles: ["learner"] });
+        assert.equal(sneaky.status, 400, `a staff kind can never be chosen: ${accountKind}`);
+        assert.equal(await kindOf(sneaky.email), undefined, "and no account is made");
+      }
+      const org = await register(uniq(), { role: undefined, accountKind: "organization" });
+      assert.equal(org.status, 201, org.text);
+      assert.deepEqual([(await kindOf(org.email)).k, await rolesOf(org.email)], ["organization", []]);
+    });
+
+    test("combined roles open both cabinets; a client and parent says whom a request is for", async () => {
+      const spec = await published();
+      const both = await published(["client", "parent", "mentor"]);
+      // Professional side: own availability; client side: children and requests.
+      assert.equal((await post("/api/profile/availability", { timezone: "Asia/Tashkent", slots: [{ day: 1, start: "15:00", end: "18:00" }] }, { cookie: both.session })).status, 200);
+      assert.equal((await fetch(`${BASE}/api/children`, { headers: { Cookie: both.session } })).status, 200);
+      assert.equal((await request(spec, both)).status, 400, "both client and parent: the form must say");
+      assert.equal((await request(spec, both, { forWhom: "someone" })).status, 400);
+      const self = await request(spec, both, { forWhom: "self" });
+      assert.equal(self.status, 201, self.text);
+      assert.equal((await db.query("SELECT for_self FROM service_requests WHERE id = $1", [self.json.id])).rows[0].for_self, true);
+      assert.equal((await request(both, both, { forWhom: "self" })).status, 404, "never to the own profile");
+
+      const learner = await person(["learner"]);
+      assert.equal((await request(spec, learner)).status, 403, "a learner alone does not send requests");
+      const parent = await person(["parent"]);
+      assert.equal((await request(spec, parent, { forWhom: "self" })).status, 400, "a parent alone asks for a child");
+    });
+
+    test("own roles: the caller's only, at least one, no staff roles, other origins refused, audited", async () => {
+      const r = await person(["learner"]);
+      const other = await person(["parent"]);
+      assert.equal((await post("/api/profile/roles", { roles: ["client"] })).status, 401);
+      assert.equal((await post("/api/profile/roles", { roles: ["client"] }, { cookie: r.session, origin: "https://evil.example" })).status, 403);
+      assert.equal((await setRoles([], r.session)).json?.error?.code, "roles_required");
+      for (const roles of [["admin"], ["moderator"], ["learner", "x"], "client"]) assert.equal((await setRoles(roles, r.session)).status, 400, JSON.stringify(roles));
+      const done = await setRoles(["learner", "tutor"], r.session, { userId: await idOf(other.email), accountKind: "admin" });
+      assert.equal(done.status, 200, done.text);
+      assert.deepEqual(await rolesOf(r.email), ["learner", "tutor"]);
+      assert.deepEqual(await rolesOf(other.email), ["parent"], "never another account");
+      assert.equal((await kindOf(r.email)).k, "person");
+      const audit = await db.query("SELECT details FROM audit_events WHERE action = 'user.roles_changed' AND target_user_id = $1", [await idOf(r.email)]);
+      assert.deepEqual(audit.rows.map((a) => a.details), [{ before: ["learner"], after: ["learner", "tutor"] }]);
+      const org = await register(uniq(), { role: undefined, accountKind: "organization" });
+      assert.equal((await setRoles(["learner"], org.session)).status, 403, "an organization has no person roles");
+    });
+
+    test("a role with open requests cannot be removed; losing the last professional role hides the profile", async () => {
+      const spec = await published(["specialist", "client"]);
+      const client = await person(["client"]);
+      const sent = await request(spec, client);
+      assert.equal(sent.status, 201, sent.text);
+      assert.equal((await setRoles(["client"], spec.session)).json?.error?.code, "open_requests");
+      assert.equal((await setRoles(["learner"], client.session)).json?.error?.code, "open_client_requests");
+      assert.equal((await setRoles(["client", "tutor"], spec.session)).status, 200, "another professional role keeps the profile");
+      assert.equal((await post(`/api/requests/${sent.json.id}/status`, { action: "cancel", reason: "Changed plans" }, { cookie: client.session })).status, 200);
+      assert.equal((await setRoles(["client"], spec.session)).status, 200);
+      assert.equal((await db.query("SELECT is_published FROM specialist_profiles WHERE id = $1", [spec.profileId])).rows[0].is_published, false);
+      assert.equal((await setRoles(["client", "expert"], spec.session)).status, 200);
+      assert.equal((await db.query("SELECT is_published FROM specialist_profiles WHERE id = $1", [spec.profileId])).rows[0].is_published, true, "a confirmed profile comes back");
+    });
+
+    test("who an organization works with: set at onboarding and in the cabinet, public only once approved", async () => {
+      const org = await register(uniq(), { role: undefined, accountKind: "organization" });
+      const audOf = async () => (await db.query("SELECT audiences FROM organizations WHERE owner_user_id = (SELECT id FROM users WHERE email = $1)", [org.email])).rows[0]?.audiences;
+      const onb = { city: "tashkent", name: `Org ${randomBytes(3).toString("hex")}`, orgType: "ngo" };
+      assert.equal((await post("/api/profile/onboarding", { ...onb, audiences: ["blind"] }, { cookie: org.session })).status, 400);
+      assert.equal((await post("/api/profile/onboarding", { ...onb, audiences: ["vision", "hearing"] }, { cookie: org.session })).status, 200);
+      assert.deepEqual(await audOf(), ["hearing", "vision"]);
+      assert.equal((await post("/api/profile/onboarding", onb, { cookie: org.session })).status, 200);
+      assert.deepEqual(await audOf(), ["hearing", "vision"], "not sent: kept");
+      assert.equal((await post("/api/organization", { ...onb, audiences: ["autism", "x"] }, { cookie: org.session })).status, 400);
+      assert.equal((await post("/api/organization", { ...onb, audiences: ["autism"] }, { cookie: org.session })).status, 200);
+      assert.deepEqual(await audOf(), ["autism"]);
+      // A person cannot write an organization's audiences, and the database refuses unknown groups.
+      const someone = await person(["learner"]);
+      assert.equal((await post("/api/organization", { ...onb, audiences: ["autism"] }, { cookie: someone.session })).status, 403);
+      await assert.rejects(db.query("UPDATE organizations SET audiences = ARRAY['blind'] WHERE owner_user_id = (SELECT id FROM users WHERE email = $1)", [org.email]));
+
+      const orgId = (await db.query("SELECT id FROM organizations WHERE owner_user_id = (SELECT id FROM users WHERE email = $1)", [org.email])).rows[0].id;
+      const page = async () => (await fetch(`${BASE}/ru/organizations/${orgId}`, { headers: { Cookie: someone.session } })).text();
+      assert.ok(!(await page()).includes("Аутизм"), "a draft is not public");
+      await db.query("UPDATE organizations SET status = 'approved' WHERE id = $1", [orgId]);
+      const html = await page();
+      assert.ok(html.includes("С кем работаем") && html.includes("Аутизм"));
+    });
+
+    test("administrators change a person's roles with a reason; nobody else can", async () => {
+      const target = await person(["learner"]);
+      const id = await idOf(target.email);
+      const admin = await register();
+      await db.query("UPDATE users SET account_kind = 'admin' WHERE email = $1", [admin.email]);
+      const mod = await register();
+      await db.query("UPDATE users SET account_kind = 'moderator' WHERE email = $1", [mod.email]);
+      const url = `/api/admin/users/${id}/roles`;
+      for (const who of [target, mod]) assert.equal((await post(url, { roles: ["specialist"], reason: "x" }, { cookie: who.session })).status, 404);
+      assert.equal((await post(url, { roles: ["specialist"], reason: "  " }, { cookie: admin.session })).json?.error?.code, "reason_required");
+      assert.equal((await post(url, { roles: ["admin"], reason: "x" }, { cookie: admin.session })).status, 400);
+      const done = await post(url, { roles: ["learner", "specialist"], reason: "Asked by phone" }, { cookie: admin.session });
+      assert.equal(done.status, 200, done.text);
+      assert.deepEqual(await rolesOf(target.email), ["learner", "specialist"]);
+      const audit = await db.query("SELECT actor_user_id, details FROM audit_events WHERE action = 'user.roles_changed_by_admin' AND target_user_id = $1", [id]);
+      assert.deepEqual(audit.rows, [{ actor_user_id: await idOf(admin.email), details: { before: ["learner"], after: ["learner", "specialist"], reason: "Asked by phone" } }]);
+      assert.equal((await post(`/api/admin/users/${await idOf(mod.email)}/roles`, { roles: ["learner"], reason: "x" }, { cookie: admin.session })).status, 403, "staff kinds are not changed here");
     });
   });
 });

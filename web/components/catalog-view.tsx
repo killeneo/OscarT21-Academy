@@ -1,3 +1,4 @@
+import { isParent } from "@/lib/auth/roles";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
@@ -34,7 +35,7 @@ export async function CatalogView({ lang, user, query, base, before }: { lang: L
     // The schedule filter is for parents only. Each ticked child must be one of the viewer's own children with a
     // schedule; any other id (someone else's, deleted, malformed) is dropped as if it had not been sent. Several
     // ticked children: a specialist fits when their free time meets the schedule of at least one of them.
-    const own = user.role === "parent" ? await scheduleChildren(user.id) : null;
+    const own = isParent(user) ? await scheduleChildren(user.id) : null;
     const picked = (own ?? []).filter((k) => k.hasSchedule && filters.children.includes(k.id));
     const effective = { ...filters, children: picked.map((k) => k.id) };
     const cellsOf = picked.length > 0 ? [...new Set(picked.flatMap((k) => k.freeCells))] : null;
@@ -56,13 +57,13 @@ export async function CatalogView({ lang, user, query, base, before }: { lang: L
       <a className="skip-link" href="#main">
         {m.common.skipToContent}
       </a>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="search" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="search" />
       <main id="main" className={styles.page}>
         <h1 className={styles.title}>{m.search.pageTitle}</h1>
         <p className={styles.subtitle}>{m.search.subtitle}</p>
         {before}
         {data ? (
-          <SpecialistSearch lang={lang} m={m.search} mc={m.compare} filters={data.filters} categories={data.categories} result={data.result} base={base} kids={data.kids} scheduleHref={`/${lang}/account`} />
+          <SpecialistSearch lang={lang} m={m.search} mc={m.compare} roleNames={m.accountRoles.names} filters={data.filters} categories={data.categories} result={data.result} base={base} kids={data.kids} scheduleHref={`/${lang}/account`} />
         ) : (
           <div className={styles.error} role="alert">
             <h2>{m.search.errorTitle}</h2>

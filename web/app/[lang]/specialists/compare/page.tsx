@@ -1,3 +1,4 @@
+import { isClient, isProfessional } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -97,7 +98,7 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Search
   // Server-side gate, as for the catalog: comparison data is only for signed-in users.
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(compareHref(lang, ids))}`);
-  if (user.role === "specialist") redirect(`/${lang}/account`);
+  if (isProfessional(user) && !isClient(user)) redirect(`/${lang}/account`);
 
   const m = getMessages(lang);
   const c = m.compare;
@@ -116,7 +117,7 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Search
       <a className="skip-link" href="#main">
         {m.common.skipToContent}
       </a>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="search" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="search" />
       <main id="main" className={styles.page}>
         <a href={`/${lang}/specialists`} className={compareStyles.back}>
           <span aria-hidden="true">←</span> {c.backToCatalog}

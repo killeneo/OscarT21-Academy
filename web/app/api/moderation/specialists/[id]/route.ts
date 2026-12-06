@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/auth/roles";
 import { afterResponse } from "@/lib/auth/background";
 import { deliverEmails } from "@/lib/notifications/service";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
@@ -16,7 +17,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/moderation/spec
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "moderator" && user.role !== "admin") return fail("not_found", 404);
+    if (!isStaff(user)) return fail("not_found", 404);
     if (!(await allow(`moderation:user:${user.id}`, 300, 3600))) return fail("rate_limited", 429);
 
     const body = await readJson(req);
@@ -25,7 +26,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/moderation/spec
     if (reason === null) return fail("invalid_input", 400);
 
     const { id } = await ctx.params;
-    const result = await decide({ id: user.id, role: user.role }, id, body.action, reason);
+    const result = await decide(user, id, body.action, reason);
     if (!result.ok) {
       if (result.error === "reason_required") return fail("reason_required", 400);
       if (result.error === "invalid_transition") return fail("invalid_transition", 409);

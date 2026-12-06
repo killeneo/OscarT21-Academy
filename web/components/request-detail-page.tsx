@@ -17,7 +17,7 @@ import { RequestCard } from "./requests-page";
 import cabinet from "./cabinet.module.css";
 import chat from "./chat.module.css";
 import styles from "./requests.module.css";
-import { isClient } from "@/lib/auth/roles";
+import { isClientOrProfessional } from "@/lib/auth/roles";
 
 /**
  * One request with its chat, for its two sides only. Everyone else (other parents and specialists, staff, unknown
@@ -28,7 +28,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
   const here = `/${lang}/requests/${requestId}`;
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (!isClient(user.role) && user.role !== "specialist") notFound();
+  if (!isClientOrProfessional(user)) notFound();
   const request = await getRequestForUser(user.id, requestId);
   if (!request) notFound();
 
@@ -44,7 +44,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="requests" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="requests" />
       <main id="main" className={cabinet.page}>
         <nav aria-label={m.requests.nav}>
           <a href={`/${lang}/requests`} className={styles.back}>
@@ -62,7 +62,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
           ))}
         </article>
 
-        <RequestLessons lang={lang} m={m} requestId={request.id} status={request.status} side={request.side} userId={user.id} forSelf={request.side === "parent" && user.role === "individual"} />
+        <RequestLessons lang={lang} m={m} requestId={request.id} status={request.status} side={request.side} userId={user.id} forSelf={request.side === "parent" && request.sentForSelf} />
 
         {conversation ? (
           <RequestChat

@@ -3,14 +3,20 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import type { Messages } from "@/lib/i18n";
+import type { OrgAudience } from "@/lib/profile/audiences";
+import { CheckGroup } from "./role-picker";
+import { clearPendingDetails, usePendingDetails } from "./signup-details";
 import { ResendVerification } from "./resend-verification";
 import styles from "./auth.module.css";
+import { CityOptions } from "./city-options";
 
 export type OnboardingInitial = {
   city: string;
   displayName: string;
   orgName: string;
   orgType: string;
+  /** Who the organization works with. */
+  audiences: OrgAudience[];
   category: string;
   formats: string[];
   priceFrom: string;
@@ -38,6 +44,7 @@ type Props = {
   m: Messages["onboarding"];
   auth: Messages["auth"];
   cities: Record<string, string>;
+  countries: Record<string, string>;
   categories: { slug: string; name: string }[];
   initial: OnboardingInitial;
   lock: ProfileLock;
@@ -45,6 +52,13 @@ type Props = {
   mode: "onboarding" | "settings";
   /** E-mail not confirmed yet: saving an organization (and later sending a specialist profile for review) is refused. */
   needsVerification: boolean;
+  /** Names of the groups an organization can work with. */
+  groups: Messages["badges"]["options"]["features"];
+  /**
+   * A new organization account with nothing chosen yet: what was ticked on the sign-up form in this browser is offered
+   * here (components/signup-details.ts) and sent with the questionnaire.
+   */
+  offerPending?: boolean;
 };
 
 const intOrEmpty = (v: FormDataEntryValue | null) => {
@@ -52,7 +66,7 @@ const intOrEmpty = (v: FormDataEntryValue | null) => {
   return s === "" ? undefined : Number(s);
 };
 
-export function OnboardingForm({ role, lang, m, auth, cities, categories, initial, lock, mode, needsVerification }: Props) {
+export function OnboardingForm({ role, lang, m, auth, cities, countries, categories, initial, lock, mode, needsVerification, groups, offerPending }: Props) {
   const router = useRouter();
   const uid = useId();
   const [formats, setFormats] = useState<string[]>(initial.formats.length ? initial.formats : ["online"]);
@@ -60,6 +74,9 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const partial = lock === "partial";
+  const pendingDetails = usePendingDetails();
+  const [audiences, setAudiences] = useState<OrgAudience[] | null>(null);
+  const shownAudiences = audiences ?? (offerPending && initial.audiences.length === 0 ? pendingDetails.audiences : initial.audiences);
 
   /** `toDocuments`: after saving, continue to the documents page (where the questionnaire is sent for review). */
   async function save(formEl: HTMLFormElement, toDocuments: boolean) {
@@ -68,6 +85,7 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
     if (role === "organization") {
       payload.name = String(form.get("name") ?? "");
       payload.orgType = String(form.get("orgType") ?? "");
+      payload.audiences = shownAudiences;
     }
     if (role === "specialist") {
       Object.assign(payload, {
@@ -98,6 +116,7 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
       });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code?: string } } | null;
       if (res.ok && data?.ok) {
+        if (role === "organization") clearPendingDetails();
         if (toDocuments) {
           router.push(`/${lang}/verification`);
         } else if (mode === "settings") {
@@ -167,6 +186,16 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
                   ))}
                 </select>
               </div>
+              <CheckGroup
+                id={`${uid}-aud`}
+                name="audiences"
+                legend={m.audiences.legend}
+                hint={m.audiences.hint}
+                selectedLabel={m.audiences.selected}
+                groups={groups}
+                value={shownAudiences}
+                onChange={setAudiences}
+              />
             </>
           ) : null}
 
@@ -198,11 +227,7 @@ export function OnboardingForm({ role, lang, m, auth, cities, categories, initia
               <option value="" disabled>
                 {m.selectCity}
               </option>
-              {Object.entries(cities).map(([slug, name]) => (
-                <option key={slug} value={slug}>
-                  {name}
-                </option>
-              ))}
+              <CityOptions cities={cities} countries={countries} />
             </select>
           </div>
 

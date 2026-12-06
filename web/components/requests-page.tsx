@@ -11,7 +11,7 @@ import { ArrowIcon } from "./icons";
 import { RequestActions } from "./request-actions";
 import cabinet from "./cabinet.module.css";
 import styles from "./requests.module.css";
-import { isClient } from "@/lib/auth/roles";
+import { isClient, isProfessional } from "@/lib/auth/roles";
 
 const STOPPED: RequestStatus[] = ["declined", "cancelled", "refund"];
 const DONE: RequestStatus[] = ["completed", "paid"];
@@ -23,8 +23,8 @@ async function Body({ lang }: { lang: Locale }) {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(`/${lang}/requests`)}`);
 
-  const isParent = isClient(user.role);
-  const isSpecialist = user.role === "specialist";
+  const isParent = isClient(user);
+  const isSpecialist = isProfessional(user);
   const [items, categories] =
     isParent || isSpecialist
       ? await Promise.all([isParent ? listForParent(user.id) : listForSpecialist(user.id), listCategories({ includeHidden: true })])
@@ -35,7 +35,7 @@ async function Body({ lang }: { lang: Locale }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="requests" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="requests" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

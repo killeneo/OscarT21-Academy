@@ -1,9 +1,11 @@
-// Pure input rules of the administration panel (no imports, unit-tested with node --test).
+// Pure input rules of the administration panel (only pure imports, unit-tested with node --test).
+import { PERSON_ROLES, type AccountKind, type PersonRole } from "../auth/roles.ts";
 
 export const CATEGORY_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "en"] as const;
 export type CategoryLocale = (typeof CATEGORY_LOCALES)[number];
-export const ROLES = ["parent", "individual", "specialist", "organization", "moderator", "admin"] as const;
-export type Role = (typeof ROLES)[number];
+/** What the user list can be filtered by (ADR 0013): a person's role, or a non-person account kind. */
+export const ROLE_FILTERS = [...PERSON_ROLES, "organization", "moderator", "admin"] as const;
+export type RoleFilter = PersonRole | Exclude<AccountKind, "person">;
 export const USER_STATUSES = ["active", "suspended"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 export const ADMIN_PAGE_SIZE = 25;
@@ -50,7 +52,7 @@ export function isCategorySlug(value: unknown): value is string {
   return typeof value === "string" && SLUG_RE.test(value);
 }
 
-export type UserFilters = { q: string; role: Role | null; status: UserStatus | null; page: number };
+export type UserFilters = { q: string; role: RoleFilter | null; status: UserStatus | null; page: number };
 
 type Raw = Record<string, string | string[] | undefined>;
 const last = (v: string | string[] | undefined) => (Array.isArray(v) ? v[v.length - 1] : v);
@@ -63,7 +65,7 @@ export function parseUserFilters(raw: Raw): UserFilters {
   const page = Number(last(raw.page));
   return {
     q,
-    role: (ROLES as readonly string[]).includes(role ?? "") ? (role as Role) : null,
+    role: (ROLE_FILTERS as readonly string[]).includes(role ?? "") ? (role as RoleFilter) : null,
     status: (USER_STATUSES as readonly string[]).includes(status ?? "") ? (status as UserStatus) : null,
     page: Number.isInteger(page) && page >= 1 && page <= 1000 ? page : 1,
   };
@@ -88,8 +90,8 @@ export function parseReason(value: unknown): string | null {
  * Which account an administrator may suspend or reactivate: never their own, never another administrator
  * (administrators are managed only with the operator command), and only from the opposite status.
  */
-export function userActionAllowed(action: UserAction, actorId: string, target: { id: string; role: string; status: string }): "ok" | "forbidden" | "invalid_transition" {
-  if (target.id === actorId || target.role === "admin") return "forbidden";
+export function userActionAllowed(action: UserAction, actorId: string, target: { id: string; accountKind: string; status: string }): "ok" | "forbidden" | "invalid_transition" {
+  if (target.id === actorId || target.accountKind === "admin") return "forbidden";
   if (action === "suspend" && target.status !== "active") return "invalid_transition";
   if (action === "reactivate" && target.status !== "suspended") return "invalid_transition";
   return "ok";

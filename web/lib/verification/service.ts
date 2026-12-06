@@ -1,5 +1,6 @@
 // Qualification documents and moderation: database work. Server-only.
 // Every function decides access from the ids it is given by the route (taken from the session), never from input.
+import { isStaff, type RoleHolder } from "@/lib/auth/roles";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
@@ -233,8 +234,7 @@ export async function latestReason(profileId: string, status: VerificationStatus
 
 export const REASON_MAX = 1000;
 
-export type Viewer = { id: string; role: string };
-const isStaff = (role: string) => role === "moderator" || role === "admin";
+export type Viewer = { id: string } & RoleHolder;
 
 /**
  * A document's file for the owner of the profile or a moderator / administrator; null for everyone else, exactly as
@@ -252,7 +252,7 @@ export async function readDocument(viewer: Viewer, documentId: string): Promise<
     [documentId],
   );
   const row = rows[0];
-  if (!row || !(row.ownerId === viewer.id || isStaff(viewer.role))) return null;
+  if (!row || !(row.ownerId === viewer.id || isStaff(viewer))) return null;
   const bytes = await storage.get(row.id);
   if (!bytes) return null;
   await logAccess(db(), row.id, row.profileId, viewer.id, "view");
@@ -348,7 +348,7 @@ export async function moderationCase(profileId: string): Promise<ModerationCase 
  * transition and the reason rule come from state.ts; publication follows the status (only `confirmed` is public).
  */
 export async function decide(actor: Viewer, profileId: string, action: ModerationAction, reason: string): Promise<Result<{ status: VerificationStatus; notices: Notice[] }>> {
-  if (!isStaff(actor.role)) return { ok: false, error: "not_found" };
+  if (!isStaff(actor)) return { ok: false, error: "not_found" };
   if (!isUuid(profileId)) return { ok: false, error: "not_found" };
   if (reasonRequired(action) && reason.trim() === "") return { ok: false, error: "reason_required" };
   return transaction(async (client) => {

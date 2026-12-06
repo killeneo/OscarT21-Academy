@@ -4,6 +4,7 @@
 // Everyone else, including moderators on these functions, gets "not_found" (no existence leak). Moderators and
 // administrators read a chat only through staffOpenChat / readAttachment, which write audit_events.
 // Message texts and file names are never logged.
+import { isStaff, type RoleHolder } from "@/lib/auth/roles";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
@@ -431,7 +432,7 @@ export async function deletePendingAttachment(userId: string, requestId: string,
  * Everyone else gets null (404).
  */
 export async function readAttachment(
-  user: { id: string; role: string },
+  user: { id: string } & RoleHolder,
   requestId: string,
   attachmentId: string,
 ): Promise<{ meta: ChatAttachment; bytes: Buffer } | null> {
@@ -453,7 +454,7 @@ export async function readAttachment(
   );
   const row = rows[0];
   if (!row) return null;
-  const staff = user.role === "moderator" || user.role === "admin";
+  const staff = isStaff(user);
   let allowed = false;
   if (row.message_id === null) {
     allowed = row.uploader_user_id === user.id;

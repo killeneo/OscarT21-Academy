@@ -1,3 +1,4 @@
+import { isParent } from "@/lib/auth/roles";
 import { fail, ok, readJson } from "@/lib/auth/http";
 import { summarizeAvailability } from "@/lib/cabinet/availability";
 import { cabinetFailure, cabinetRead, cabinetRequest, logFailure } from "@/lib/cabinet/route";
@@ -12,7 +13,7 @@ import { categorySlugs } from "@/lib/requests/service";
  */
 export async function GET(req: Request) {
   try {
-    const g = await cabinetRead(["parent"], "children");
+    const g = await cabinetRead(isParent, "children");
     if (!g.ok) return g.response;
     const lang = new URL(req.url).searchParams.get("lang") ?? "";
     const m = getMessages(hasLocale(lang) ? lang : "ru").parent;
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
 /** Adds a child (label, birth year, help directions) to the session parent's private profile. */
 export async function POST(req: Request) {
   try {
-    const g = await cabinetRequest(req, ["parent"], "children");
+    const g = await cabinetRequest(req, isParent, "children");
     if (!g.ok) return g.response;
     const slugs = await categorySlugs();
     const input = parseChild(await readJson(req), (s) => slugs.has(s), new Date().getUTCFullYear());

@@ -1,8 +1,10 @@
 // Development-only: real (not demo) accounts to try the request flow end to end. Never run against production.
 //   npm run db:seed-accounts
-// Creates (or refreshes) two synthetic accounts on the reserved .test domain, so no letter can leave Mailpit:
+// Creates (or refreshes) synthetic accounts on the reserved .test domain, so no letter can leave Mailpit:
 //   - specialist.dev@example.test: a confirmed, published specialist profile with services (can receive requests);
-//   - parent.dev@example.test:     a parent who can send requests.
+//   - parent.dev@example.test:     a parent who can send requests;
+//   - multi.dev@example.test:      one person with several roles (learner, looking for a specialist, expert, mentor;
+//                                  ADR 0013), without a professional profile yet.
 // No passwords are set. Use "Забыли пароль?" on the login page: the link arrives in Mailpit (http://localhost:8025).
 import pg from "pg";
 
@@ -18,26 +20,32 @@ if (!url) {
 
 const SPECIALIST = "specialist.dev@example.test";
 const PARENT = "parent.dev@example.test";
+const MULTI = "multi.dev@example.test";
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
   await client.query("BEGIN");
-  const upsertUser = async (email, name, role) => {
+  // A person account with exactly `roles` (ADR 0013); users.role is kept in step by a database trigger.
+  const upsertPerson = async (email, name, roles) => {
     const { rows } = await client.query(
-      `INSERT INTO users (email, email_verified_at, display_name, role, status, privacy_consent_at, privacy_consent_version,
+      `INSERT INTO users (email, email_verified_at, display_name, account_kind, status, privacy_consent_at, privacy_consent_version,
                           onboarding_completed_at, city, locale)
-       VALUES ($1, now(), $2, $3::user_role, 'active', now(), 'dev-seed', now(), 'tashkent', 'ru')
-       ON CONFLICT (email) WHERE email IS NOT NULL DO UPDATE SET display_name = $2, role = $3::user_role, status = 'active',
+       VALUES ($1, now(), $2, 'person', 'active', now(), 'dev-seed', now(), 'tashkent', 'ru')
+       ON CONFLICT (email) WHERE email IS NOT NULL DO UPDATE SET display_name = $2, account_kind = 'person', status = 'active',
          email_verified_at = coalesce(users.email_verified_at, now()), updated_at = now()
        RETURNING id`,
-      [email, name, role],
+      [email, name],
     );
-    return rows[0].id;
+    const id = rows[0].id;
+    await client.query("DELETE FROM user_roles WHERE user_id = $1 AND NOT (role = ANY ($2::person_role[]))", [id, roles]);
+    await client.query("INSERT INTO user_roles (user_id, role) SELECT $1, unnest($2::person_role[]) ON CONFLICT DO NOTHING", [id, roles]);
+    return id;
   };
 
-  const specId = await upsertUser(SPECIALIST, "Нигора Тестова", "specialist");
-  await upsertUser(PARENT, "Родитель Тестовый", "parent");
+  const specId = await upsertPerson(SPECIALIST, "Нигора Тестова", ["specialist"]);
+  await upsertPerson(PARENT, "Родитель Тестовый", ["parent"]);
+  await upsertPerson(MULTI, "Азиз Тестов", ["learner", "client", "expert", "mentor"]);
 
   const { rows } = await client.query(
     `INSERT INTO specialist_profiles
@@ -69,6 +77,7 @@ try {
   await client.query("COMMIT");
   console.log(`specialist: ${SPECIALIST} (profile /ru/specialists/${profileId})`);
   console.log(`parent:     ${PARENT}`);
+  console.log(`multi-role: ${MULTI} (learner, client, expert, mentor)`);
   console.log('Set a password with "Забыли пароль?" on /ru/login; the link arrives in Mailpit: http://localhost:8025');
 } catch (err) {
   await client.query("ROLLBACK");

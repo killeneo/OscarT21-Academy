@@ -1,3 +1,5 @@
+import { professionalRolesSql } from "@/lib/auth/role-sql";
+import { isPersonRole, type PersonRole } from "@/lib/auth/roles";
 import { db } from "@/lib/auth/db";
 import { storedAvailability } from "@/lib/cabinet/availability";
 import { MAX_COMPARE } from "@/lib/compare/store";
@@ -22,6 +24,8 @@ export type SpecialistCard = {
   reviewsCount: number;
   verified: boolean;
   isDemo: boolean;
+  /** The owner's professional roles (ADR 0013), in list order; empty for demo profiles. Never disability data. */
+  roles: PersonRole[];
 };
 
 export type Category = { slug: string; name: Record<string, string> };
@@ -163,6 +167,7 @@ export async function searchSpecialists(f: SearchFilters, childCells: number[] |
     `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.city, p.formats,
             p.price_from, p.price_to, p.experience_years, p.age_min, p.age_max,
             p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo,
+            ${professionalRolesSql("p.user_id")} AS roles,
             count(*) OVER() AS total
        FROM specialist_profiles p
        JOIN specialist_categories c ON c.slug = p.category
@@ -200,6 +205,7 @@ function toCard(r: any): SpecialistCard {
     reviewsCount: r.reviews_count,
     verified: r.verification_status === "confirmed",
     isDemo: r.is_demo,
+    roles: (r.roles ?? []).filter(isPersonRole),
   };
 }
 
@@ -225,7 +231,8 @@ export async function getSpecialistProfile(id: string, viewerId: string): Promis
   const { rows } = await db().query(
     `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.bio, p.education, p.city, p.formats,
             p.price_from, p.price_to, p.experience_years, p.age_min, p.age_max,
-            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo, p.is_published, p.child_needs,
+            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo,
+            ${professionalRolesSql("p.user_id")} AS roles, p.is_published, p.child_needs,
             (p.user_id IS NOT NULL AND p.user_id = $2::uuid) AS is_own
        FROM specialist_profiles p
        JOIN specialist_categories c ON c.slug = p.category
@@ -259,6 +266,7 @@ export async function getSpecialistsForCompare(ids: string[]): Promise<CompareSp
     `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.city, p.formats,
             p.price_from, p.price_to, p.experience_years, p.age_min, p.age_max,
             p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo,
+            ${professionalRolesSql("p.user_id")} AS roles,
             (SELECT count(*)::int FROM specialist_services s WHERE s.specialist_profile_id = p.id) AS services_count,
             (SELECT min(s.price) FROM specialist_services s WHERE s.specialist_profile_id = p.id) AS min_service_price
        FROM specialist_profiles p

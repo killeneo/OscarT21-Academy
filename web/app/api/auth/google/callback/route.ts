@@ -1,7 +1,8 @@
 import { rememberLocale } from "@/lib/notifications/service";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { CONSENT_VERSION, DEFAULT_ROLE, GOOGLE_COOKIE, googleConfig, isProduction, isSelfRole, type SelfRole } from "@/lib/auth/config";
+import { CONSENT_VERSION, GOOGLE_COOKIE, googleConfig, isProduction } from "@/lib/auth/config";
+import { DEFAULT_CHOICE, decodeChoice, type SignupChoice } from "@/lib/auth/roles";
 import { afterResponse } from "@/lib/auth/background";
 import { parseLocale, safeNextPath } from "@/lib/auth/http";
 import { sendGoogleLinkedEmail } from "@/lib/auth/mailer";
@@ -10,7 +11,7 @@ import { createSession } from "@/lib/auth/session";
 import { findOrCreateOAuthUser } from "@/lib/auth/users";
 import { siteUrl } from "@/lib/site";
 
-type Pending = { state: string; verifier: string; role: SelfRole; lang: string; next: string; consent: boolean };
+type Pending = { state: string; verifier: string; choice: SignupChoice; lang: string; next: string; consent: boolean };
 
 function readPending(raw: string | undefined): Pending | null {
   if (!raw) return null;
@@ -20,7 +21,7 @@ function readPending(raw: string | undefined): Pending | null {
     return {
       state: v.state,
       verifier: v.verifier,
-      role: isSelfRole(v.role) ? v.role : DEFAULT_ROLE,
+      choice: decodeChoice(v.roles) ?? DEFAULT_CHOICE,
       lang: typeof v.lang === "string" ? v.lang : "ru",
       next: typeof v.next === "string" ? v.next : "",
       consent: v.consent === true,
@@ -83,7 +84,7 @@ export async function GET(req: Request) {
         emailVerified: info.email_verified === true,
         displayName: typeof info.name === "string" ? info.name : "",
       },
-      pending.role,
+      pending.choice,
       pending.consent ? CONSENT_VERSION : null,
     );
     if (!result.ok) {

@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/auth/roles";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { getOrganization, organizationQueue } from "@/lib/cabinet/service";
@@ -17,7 +18,7 @@ const first = (x: string | string[] | undefined) => (Array.isArray(x) ? x[0] : x
 async function staffOnly(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (user.role !== "moderator" && user.role !== "admin") notFound();
+  if (!isStaff(user)) notFound();
   return user;
 }
 
@@ -66,7 +67,7 @@ async function QueueBody({ lang, searchParams }: { lang: Locale; searchParams: P
   const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium" });
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -115,7 +116,7 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
   const id = await idPromise;
   const here = `/${lang}/moderation/organizations/${encodeURIComponent(id)}`;
   const user = await staffOnly(lang, here);
-  const org = await getOrganization(id, { id: user.id, role: user.role });
+  const org = await getOrganization(id, user);
   // Nobody decides on their own organization.
   if (!org || org.isOwn) notFound();
   const m = getMessages(lang);
@@ -128,6 +129,7 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
     [f.description, org.description],
     [f.services, org.services],
     [f.programs, org.programs],
+    [f.audiences, org.audiences.map((a) => m.badges.options.features[a].name).join(", ")],
     [f.address, org.address],
     [f.phone, org.phone],
     [f.publicEmail, org.publicEmail],
@@ -135,7 +137,7 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
   ];
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <p style={{ marginBottom: 20 }}>
           <a href={`/${lang}/moderation/organizations?status=${org.status}`} className={cabinet.linkAll} style={{ marginTop: 0 }}>

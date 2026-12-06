@@ -1,6 +1,6 @@
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
-import { isClient } from "@/lib/auth/roles";
+import { isClientOrProfessional } from "@/lib/auth/roles";
 import { getSessionUser } from "@/lib/auth/session";
 import { parseNewComplaint } from "@/lib/complaints/rules";
 import { fileComplaint } from "@/lib/complaints/service";
@@ -15,11 +15,11 @@ export async function POST(req: Request) {
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (!isClient(user.role) && user.role !== "specialist") return fail("not_found", 404);
+    if (!isClientOrProfessional(user)) return fail("not_found", 404);
     if (!(await allow(`complaint:user:${user.id}`, 20, 3600))) return fail("rate_limited", 429);
     const input = parseNewComplaint(await readJson(req));
     if (!input) return fail("invalid_input", 400);
-    const result = await fileComplaint(user.id, user.role, input);
+    const result = await fileComplaint(user.id, user, input);
     if (result.ok) return ok({ id: result.value.id }, 201);
     if (result.error === "already_exists") return fail("already_exists", 409);
     if (result.error === "limit_reached") return fail("limit_reached", 429);

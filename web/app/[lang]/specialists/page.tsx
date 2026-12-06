@@ -1,3 +1,4 @@
+import { isClient, isProfessional } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -25,8 +26,8 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Search
     const here = `/${lang}/specialists${buildQuery(parseSearchParams(query))}`;
     redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
   }
-  // Specialists have no use for the specialist catalog: they go to their own cabinet.
-  if (user.role === "specialist") redirect(`/${lang}/account`);
+  // A professional who does not also look for a specialist has no use for the catalog: they go to their own cabinet.
+  if (isProfessional(user) && !isClient(user)) redirect(`/${lang}/account`);
   return <CatalogView lang={lang} user={user} query={query} base={`/${lang}/specialists`} />;
 }
 

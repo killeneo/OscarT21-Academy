@@ -11,7 +11,7 @@ import { childTitle, seriesTimes } from "./request-lessons";
 import cabinet from "./cabinet.module.css";
 import styles from "./lessons.module.css";
 import requests from "./requests.module.css";
-import { isClient } from "@/lib/auth/roles";
+import { isClientOrProfessional } from "@/lib/auth/roles";
 
 /**
  * One lesson series. For the specialist it is the student card: only what the parent chose to share (the label,
@@ -23,7 +23,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
   const here = `/${lang}/lessons/${seriesId}`;
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (!isClient(user.role) && user.role !== "specialist") notFound();
+  if (!isClientOrProfessional(user)) notFound();
   const s = await getSeriesForUser(user.id, seriesId);
   if (!s) notFound();
 
@@ -40,7 +40,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current={isSpecialist ? "home" : "search"} />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current={isSpecialist ? "home" : "search"} />
       <main id="main" className={cabinet.page}>
         <nav aria-label={l.title}>
           <a href={`/${lang}`} className={requests.back}>

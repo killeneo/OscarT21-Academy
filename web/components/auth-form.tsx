@@ -1,17 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { encodeChoice, type SignupChoice } from "@/lib/auth/roles";
 import type { Messages } from "@/lib/i18n";
+import { RolePicker, choiceComplete, choicePayload, focusFeaturesConsent, focusFirstRole, offeredChoice } from "./role-picker";
+import { EMPTY_DETAILS, featuresNeedConsent, savePendingDetails, type SignupDetails } from "./signup-details";
 import styles from "./auth.module.css";
-
-export type Role = "parent" | "individual" | "specialist" | "organization";
-const ROLES: Role[] = ["parent", "individual", "specialist", "organization"];
 
 type Props = {
   mode: "login" | "register";
   lang: string;
   m: Messages["auth"];
+  roleTexts: Messages["accountRoles"];
+  /** Names of the optional groups under "for myself" and "organization". */
+  detailGroups: Messages["badges"]["options"]["features"];
   consent: Messages["consent"];
   /** Google sign-in is configured on the server (GOOGLE_CLIENT_ID / SECRET). */
   google: boolean;
@@ -20,8 +23,8 @@ type Props = {
   next?: string;
   /** Error code coming from a redirect (e.g. Google callback). */
   initialError?: string;
-  /** Role preselected from the link that opened the sign-up page. */
-  initialRole?: Role;
+  /** Account kind and roles preselected from the link that opened the sign-up page. */
+  initialChoice?: SignupChoice;
 };
 
 function GoogleLogo() {
@@ -44,10 +47,15 @@ export function TelegramLogo() {
   );
 }
 
-export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, initialError, initialRole }: Props) {
+export function AuthForm({ mode, lang, m, roleTexts, detailGroups, consent, google, telegramBot, next, initialError, initialChoice }: Props) {
   const router = useRouter();
   const uid = useId();
-  const [role, setRole] = useState<Role>(initialRole ?? "parent");
+  // Nothing is preselected unless the link that opened the page says so; the person picks at least one role.
+  const [choice, setChoice] = useState<SignupChoice>(() => offeredChoice(initialChoice ?? { kind: "person", roles: [] }));
+  const [rolesMissing, setRolesMissing] = useState(false);
+  const [details, setDetails] = useState<SignupDetails>(EMPTY_DETAILS);
+  const [featuresConsentMissing, setFeaturesConsentMissing] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
   const [pending, setPending] = useState(false);
@@ -88,18 +96,43 @@ export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, in
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isRegister && !checkRoles()) return;
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") ?? "");
     const payload: Record<string, unknown> = isRegister
-      ? { email, role, consent: consentChecked, lang }
+      ? { email, ...choicePayload(choice), consent: consentChecked, lang }
       : { email, password: String(form.get("password") ?? "") };
     void post(isRegister ? "/api/auth/register" : "/api/auth/login", payload);
+  }
+
+  /**
+   * At least one role (or an organization account), and the consent for any features ticked, before anything is
+   * sent; the error is announced, linked to the field and the field gets focus. When all is well, the optional
+   * details wait in this browser until the account exists (components/signup-details.ts).
+   */
+  function checkRoles(): boolean {
+    const complete = choiceComplete(choice);
+    setRolesMissing(!complete);
+    if (!complete) {
+      setError("roles_required");
+      focusFirstRole(formRef.current);
+      return false;
+    }
+    const noConsent = featuresNeedConsent(choice, details);
+    setFeaturesConsentMissing(noConsent);
+    if (noConsent) {
+      setError("features_consent_required");
+      focusFeaturesConsent(formRef.current);
+      return false;
+    }
+    savePendingDetails(choice, details);
+    return true;
   }
 
   // Sign-in is a plain link; sign-up is a same-origin form POST, the only way the server accepts consent.
   const googleParams = new URLSearchParams({ lang });
   if (!isRegister && next) googleParams.set("next", next);
-  const telegramParams = new URLSearchParams(isRegister ? { mode: "register", role } : { mode: "login", ...(next ? { next } : {}) });
+  const telegramParams = new URLSearchParams(isRegister ? { mode: "register", roles: encodeChoice(choice) } : { mode: "login", ...(next ? { next } : {}) });
 
   const other = isRegister
     ? { text: m.haveAccount, link: m.signIn, href: `/${lang}/login` }
@@ -128,17 +161,35 @@ export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, in
         ) : null}
       </div>
 
-      <form className={styles.form} onSubmit={onSubmit} aria-describedby={`${uid}-error`}>
+      <form ref={formRef} className={styles.form} onSubmit={onSubmit} aria-describedby={`${uid}-error`}>
         {isRegister ? (
-          <fieldset className={styles.roles}>
-            <legend className={styles.legend}>{m.roleLegend}</legend>
-            {ROLES.map((r) => (
-              <label key={r} className={styles.roleOption}>
-                <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} />
-                <span>{m.roles[r]}</span>
-              </label>
-            ))}
-          </fieldset>
+          <RolePicker
+            m={roleTexts}
+            value={choice}
+            onChange={(next) => {
+              setChoice(next);
+              if (rolesMissing && choiceComplete(next)) {
+                setRolesMissing(false);
+                setError(null);
+              }
+            }}
+            allowOrganization
+            errorId={`${uid}-error`}
+            invalid={rolesMissing}
+            details={{
+              value: details,
+              onChange: (next) => {
+                setDetails(next);
+                if (featuresConsentMissing && !featuresNeedConsent(choice, next)) {
+                  setFeaturesConsentMissing(false);
+                  setError(null);
+                }
+              },
+              groups: detailGroups,
+              consentInvalid: featuresConsentMissing,
+              consentErrorId: `${uid}-error`,
+            }}
+          />
         ) : null}
 
         <div className={styles.field}>
@@ -231,14 +282,16 @@ export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, in
             method="post"
             action="/api/auth/google"
             onSubmit={(event) => {
-              if (!consentChecked) {
+              if (!checkRoles()) {
+                event.preventDefault();
+              } else if (!consentChecked) {
                 event.preventDefault();
                 setError("consent_required");
               }
             }}
           >
             <input type="hidden" name="lang" value={lang} />
-            <input type="hidden" name="role" value={role} />
+            <input type="hidden" name="roles" value={encodeChoice(choice)} />
             <input type="hidden" name="next" value={`/${lang}/onboarding`} />
             <input type="hidden" name="consent" value={consentChecked ? "1" : "0"} />
             <button type="submit" className={styles.social}>
@@ -255,7 +308,13 @@ export function AuthForm({ mode, lang, m, consent, google, telegramBot, next, in
 
         {/* Telegram sign-in starts on its own page (consent for new accounts, the return from Telegram). */}
         {telegramBot ? (
-          <a className={styles.social} href={`/${lang}/telegram?${telegramParams.toString()}`}>
+          <a
+            className={styles.social}
+            href={`/${lang}/telegram?${telegramParams.toString()}`}
+            onClick={(event) => {
+              if (isRegister && !checkRoles()) event.preventDefault();
+            }}
+          >
             <TelegramLogo />
             {m.telegram}
           </a>

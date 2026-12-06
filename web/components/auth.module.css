@@ -496,3 +496,217 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Account kind and roles (components/role-picker.tsx): native controls with visible text, never colour alone. */
+.choiceGroup {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.choiceGroup .legend {
+  margin-bottom: 4px;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: 14px;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--cta);
+  box-shadow: inset 0 0 0 1px var(--cta);
+}
+
+.choice input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  accent-color: var(--cta);
+}
+
+.choice input:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.choiceText {
+  display: grid;
+  gap: 2px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.choiceHint {
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+/* Sign-up roles (ADR 0013): a role card and, under it, its optional group. */
+.choiceItem {
+  display: grid;
+  gap: 8px;
+}
+
+.choice:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.choice:has(input:disabled) .choiceText {
+  cursor: not-allowed;
+}
+
+.moreRoles {
+  display: grid;
+  gap: 8px;
+}
+
+.moreRoles > summary {
+  padding: 10px 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.moreRoles > summary:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.moreRoles[open] > summary {
+  margin-bottom: 8px;
+}
+
+/* One's own features under the "specialist" card: a button that unfolds them. */
+.featuresToggle {
+  margin: 0 0 0 18px;
+}
+
+.featuresToggle > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 4px;
+  font-weight: 700;
+  color: var(--forest);
+  cursor: pointer;
+}
+
+.featuresToggle > summary:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.featuresToggle > .subGroup {
+  margin-left: 0;
+}
+
+.subGroup {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 0 18px;
+  padding: 4px 0 4px 16px;
+  border: 0;
+  border-left: 3px solid var(--line-control);
+}
+
+.subGroup .legend {
+  padding: 0;
+  margin-bottom: 2px;
+}
+
+.subChoice,
+.consentInline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.consentInline {
+  margin-top: 6px;
+  padding: 10px 12px;
+  background: var(--white);
+  border: 1.5px solid var(--line-control);
+  border-radius: 12px;
+}
+
+.consentInline:has(input[aria-invalid="true"]) {
+  border-color: var(--danger-line);
+}
+
+.subChoice input,
+.consentInline input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--cta);
+}
+
+.subChoice input:focus-visible,
+.consentInline input:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.subChoice .choiceText {
+  font-weight: 600;
+}
+
+/* What is ticked in an optional group, shown above its tiles. */
+.picked {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  background: var(--tint-emerald);
+  border: 1.5px solid var(--emerald);
+  border-radius: 12px;
+}
+
+.pickedLabel {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.pickedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pickedItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  background: var(--white);
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.pickedIcon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--tint-teal);
+  color: var(--forest);
+}

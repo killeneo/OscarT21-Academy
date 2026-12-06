@@ -11,7 +11,7 @@ import { DiaryEntryForm, DiaryEntryTools } from "./diary-form";
 import cabinet from "../cabinet.module.css";
 import requests from "../requests.module.css";
 import styles from "./diary.module.css";
-import { isClient } from "@/lib/auth/roles";
+import { isClientOrProfessional, isProfessional } from "@/lib/auth/roles";
 
 // Lesson diary, test version (ADR 0008). Isolated in components/diary and lib/diary so it can move to its own
 // subdomain later. Parents and specialists only; every page checks the session and the series ownership.
@@ -21,7 +21,7 @@ const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace
 async function requireUser(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (!isClient(user.role) && user.role !== "specialist") notFound();
+  if (!isClientOrProfessional(user)) notFound();
   return user;
 }
 
@@ -44,7 +44,7 @@ async function IndexBody({ lang }: { lang: Locale }) {
   const series = await listAllSeries(user.id);
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="diary" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="diary" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -53,7 +53,7 @@ async function IndexBody({ lang }: { lang: Locale }) {
               {d.title}{" "}
               <span className={styles.betaTag}>{d.betaTag}</span>
             </h1>
-            <p className={cabinet.subtitle}>{user.role === "specialist" ? d.subtitleSpecialist : d.subtitleParent}</p>
+            <p className={cabinet.subtitle}>{isProfessional(user) ? d.subtitleSpecialist : d.subtitleParent}</p>
           </div>
         </header>
         <Beta m={d} />
@@ -99,7 +99,7 @@ async function SeriesBody({ lang, id }: { lang: Locale; id: Promise<string> }) {
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="diary" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="diary" />
       <main id="main" className={cabinet.page}>
         <nav aria-label={d.title}>
           <a href={`/${lang}/diary`} className={requests.back}>

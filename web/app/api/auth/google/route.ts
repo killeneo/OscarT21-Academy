@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { DEFAULT_ROLE, GOOGLE_COOKIE, googleConfig, isProduction, isSelfRole } from "@/lib/auth/config";
+import { GOOGLE_COOKIE, googleConfig, isProduction } from "@/lib/auth/config";
+import { DEFAULT_CHOICE, decodeChoice, encodeChoice } from "@/lib/auth/roles";
 import { hasSameOrigin, parseLocale, readLimitedText, safeNextPath } from "@/lib/auth/http";
 import { siteUrl } from "@/lib/site";
 
@@ -15,7 +16,8 @@ function start(params: URLSearchParams, consent: boolean, status: 302 | 303) {
 
   const state = randomBytes(24).toString("base64url");
   const verifier = randomBytes(48).toString("base64url");
-  const role = isSelfRole(params.get("role")) ? params.get("role") : DEFAULT_ROLE;
+  // Roles for a new account (`roles`; older forms sent `role`). Unused when the Google account already has one.
+  const roles = encodeChoice(decodeChoice(params.get("roles") ?? params.get("role")) ?? DEFAULT_CHOICE);
   const next = safeNextPath(params.get("next"), lang);
 
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -31,7 +33,7 @@ function start(params: URLSearchParams, consent: boolean, status: 302 | 303) {
   }).toString();
 
   const res = NextResponse.redirect(url, status);
-  res.cookies.set(GOOGLE_COOKIE, JSON.stringify({ state, verifier, role, lang, next, consent }), {
+  res.cookies.set(GOOGLE_COOKIE, JSON.stringify({ state, verifier, roles, lang, next, consent }), {
     httpOnly: true,
     secure: isProduction,
     sameSite: "lax", // must be sent on the top-level redirect back from Google

@@ -1,3 +1,4 @@
+import { isProfessional } from "@/lib/auth/roles";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
@@ -13,7 +14,7 @@ export async function POST(req: Request) {
     if (!hasSameOrigin(req)) return fail("forbidden_origin", 403);
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    if (user.role !== "specialist") return fail("forbidden", 403);
+    if (!isProfessional(user)) return fail("forbidden", 403);
     if (user.email !== null && !user.emailVerified) return fail("email_unverified", 403);
     if (!(await readJson(req))) return fail("invalid_input", 400);
     if (!(await allow(`verification-submit:user:${user.id}`, 20, 3600))) return fail("rate_limited", 429);

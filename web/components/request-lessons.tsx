@@ -57,7 +57,7 @@ export async function RequestLessons({ lang, m, requestId, status, side, userId,
       </>
     );
   } else if (side === "parent") {
-    const ctx = await bookingContext(userId, requestId, forSelf);
+    const ctx = await bookingContext(userId, requestId);
     if (!ctx) return null;
     body =
       ctx.specialist.slots.length === 0 ? (
