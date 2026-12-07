@@ -52,11 +52,11 @@ export function VerifyGate({ lang, m, r, signedIn }: Props & { signedIn: boolean
   return <VerifyConfirm lang={lang} m={m} r={r} token={token} signedIn={signedIn} />;
 }
 
-export function ErrorBox({ m, code }: { m: Messages["auth"]; code: string | null }) {
+export function ErrorBox({ m, code, id }: { m: Messages["auth"]; code: string | null; id?: string }) {
   // Own keys only: "constructor" or "toString" must not count as known error codes.
   const text = code ? (Object.hasOwn(m.errors, code) ? m.errors[code as keyof typeof m.errors] : m.errors.server_error) : null;
   return (
-    <div aria-live="polite">
+    <div aria-live="polite" id={id}>
       {text ? (
         <p className={styles.alert}>
           {text}

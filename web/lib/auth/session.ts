@@ -2,13 +2,16 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, SESSION_IDLE_SECONDS, SESSION_TOUCH_SECONDS, SESSION_TTL_SECONDS, isProduction } from "./config";
 import { db } from "./db";
-import type { Role } from "./roles";
+import type { AccountKind, PersonRole } from "./roles";
 
 export type SessionUser = {
   id: string;
   email: string | null;
   displayName: string;
-  role: Role;
+  /** What the account is (ADR 0013). */
+  accountKind: AccountKind;
+  /** A person's roles, in list order; empty for the other kinds. */
+  roles: PersonRole[];
   emailVerified: boolean;
   onboardingCompleted: boolean;
 };
@@ -41,7 +44,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!token || token.length > 200) return null;
   const { rows } = await db().query(
     `SELECT s.id AS session_id, (s.last_seen_at < now() - make_interval(secs => $3)) AS stale,
-            u.id, u.email, u.display_name, u.role, u.email_verified_at, u.onboarding_completed_at
+            u.id, u.email, u.display_name, u.account_kind, u.email_verified_at, u.onboarding_completed_at,
+            ARRAY(SELECT r.role::text FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - make_interval(secs => $2)
         AND u.status = 'active'`,
@@ -54,7 +58,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
-    role: row.role,
+    accountKind: row.account_kind,
+    roles: row.roles,
     emailVerified: row.email_verified_at !== null,
     onboardingCompleted: row.onboarding_completed_at !== null,
   };

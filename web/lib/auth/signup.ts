@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { SelfRole } from "./config";
+import { insertInitialRoles } from "./account-roles";
+import type { SignupChoice } from "./roles";
 import { db } from "./db";
 
 /**
  * E-mail-first sign-up (closes account enumeration and pre-registration of someone else's address):
  *  1. `createSignupRequest`: an address without an account gets a single-use link; nothing else is stored.
- *  2. `completeSignup`: whoever opens the link (i.e. controls the mailbox) chooses the password, role and consent,
+ *  2. `completeSignup`: whoever opens the link (i.e. controls the mailbox) chooses the password, roles and consent,
  *     and only then the account is created, already verified.
  * Older links stay valid until one of them is used, so requesting links for someone's address cannot cancel the
  * link they are about to open; requests are rate limited per address.
@@ -44,7 +45,7 @@ export type CompleteSignupResult = { ok: true; userId: string; email: string } |
  */
 export async function completeSignup(
   token: string,
-  input: { passwordHash: string; displayName: string; role: SelfRole; consentVersion: string },
+  input: { passwordHash: string; displayName: string; choice: SignupChoice; consentVersion: string },
 ): Promise<CompleteSignupResult> {
   if (!token || token.length > 200) return { ok: false, reason: "invalid_token" };
   const client = await db().connect();
@@ -63,10 +64,11 @@ export async function completeSignup(
     }
     await client.query("UPDATE signup_requests SET used_at = now() WHERE email = $1 AND used_at IS NULL", [email]);
     const created = await client.query<{ id: string }>(
-      `INSERT INTO users (email, email_verified_at, password_hash, display_name, role, privacy_consent_at, privacy_consent_version)
+      `INSERT INTO users (email, email_verified_at, password_hash, display_name, account_kind, privacy_consent_at, privacy_consent_version)
        VALUES ($1, now(), $2, $3, $4, now(), $5) RETURNING id`,
-      [email, input.passwordHash, input.displayName, input.role, input.consentVersion],
+      [email, input.passwordHash, input.displayName, input.choice.kind, input.consentVersion],
     );
+    await insertInitialRoles(client, created.rows[0].id, input.choice);
     await client.query("COMMIT");
     return { ok: true, userId: created.rows[0].id, email };
   } catch (err) {

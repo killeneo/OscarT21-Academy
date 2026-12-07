@@ -127,14 +127,19 @@ export function SlidersIcon(props: IconProps) {
 type Tone = "gold" | "teal" | "sand" | "emerald";
 const toneFill: Record<Tone, string> = { gold: "#e9edf2", teal: "#d6e4f7", sand: "#e8ecf1", emerald: "#dce6f5" };
 
-/** Small round illustrated face, used inline in the hero headline. */
-export function AvatarFace({ tone = "gold", ...props }: IconProps & { tone?: Tone }) {
+/**
+ * Small round illustrated face, used inline in the hero headline and in place of a profile photo. `gender` picks the
+ * figure: "female" has long hair; "male" and the default have short hair.
+ */
+export function AvatarFace({ tone = "gold", gender, ...props }: IconProps & { tone?: Tone; gender?: "male" | "female" | null }) {
+  const female = gender === "female";
   return (
     <svg viewBox="0 0 48 48" {...base} {...props}>
       <circle cx="24" cy="24" r="24" fill={toneFill[tone]} />
+      {female ? <path d="M13.5 31V19.5C13.5 12.5 18 8.5 24 8.5s10.5 4 10.5 11V31Z" fill="#0f2a5c" /> : null}
+      <path d={female ? "M7 44c1-9 7.5-14 17-14s16 5 17 14a24 24 0 0 1-34 0Z" : "M8 44c1-9 7-14 16-14s15 5 16 14a24 24 0 0 1-32 0Z"} fill={female ? "#3d5a8a" : "#0f2a5c"} />
       <circle cx="24" cy="19" r="8" fill="#f2c9a5" />
-      <path d="M15 18c0-6 4-9 9-9s9 3 9 9c-2-3-5-4-9-4s-7 1-9 4Z" fill="#0f2a5c" />
-      <path d="M8 44c1-9 7-14 16-14s15 5 16 14a24 24 0 0 1-32 0Z" fill="#0f2a5c" />
+      <path d={female ? "M15.5 19c0-6.5 3.8-9.5 8.5-9.5s8.5 3 8.5 9.5c-3-1-6.5-3-8.5-6-2 3-5.5 5-8.5 6Z" : "M15 18c0-6 4-9 9-9s9 3 9 9c-2-3-5-4-9-4s-7 1-9 4Z"} fill="#0f2a5c" />
     </svg>
   );
 }

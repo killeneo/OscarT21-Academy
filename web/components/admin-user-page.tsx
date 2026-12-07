@@ -4,7 +4,9 @@ import { getUserCard } from "@/lib/admin/user-card";
 import { complaintsAboutUser, type StaffComplaintRow } from "@/lib/complaints/service";
 import { getMessages, localeNames, type Locale, type Messages } from "@/lib/i18n";
 import { adminOnly, Frame } from "./admin-pages";
-import { EraseAccountAction } from "./admin-forms";
+import { isProfessional } from "@/lib/auth/roles";
+import { AdminRolesForm, EraseAccountAction } from "./admin-forms";
+import { accountLabel } from "./role-labels";
 import { ArrowIcon } from "./icons";
 import cabinet from "./cabinet.module.css";
 import styles from "./complaints.module.css";
@@ -72,7 +74,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
             {card.email && !card.emailVerified ? ` (${t.users.emailUnverified})` : ""}
           </dd>
           <dt>{t.users.role}</dt>
-          <dd>{t.roles[card.role]}</dd>
+          <dd>{accountLabel(m.accountRoles, card)}</dd>
           <dt>{t.users.status}</dt>
           <dd>{t.statuses[card.status]}</dd>
           <dt>{t.users.registered}</dt>
@@ -80,10 +82,18 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
           <dt>{c.locale}</dt>
           <dd>{card.locale ?? "ru"}</dd>
         </dl>
-        {card.status === "suspended" && card.role !== "admin" && card.id !== admin.id ? (
+        {card.status === "suspended" && card.accountKind !== "admin" && card.id !== admin.id ? (
           <EraseAccountAction m={t} userId={card.id} userName={card.displayName || card.email || ""} listHref={`/${lang}/admin/users`} />
         ) : null}
       </section>
+
+      {card.accountKind === "person" && card.id !== admin.id ? (
+        <section className={styles.card} aria-labelledby="user-roles">
+          <h2 id="user-roles">{t.userRoles.title}</h2>
+          <p className={styles.hint}>{t.userRoles.intro}</p>
+          <AdminRolesForm m={t} roleTexts={m.accountRoles} roleErrors={m.rolesSettings.errors} userId={card.id} initial={card.roles} />
+        </section>
+      ) : null}
 
       {card.parent ? (
         <section className={styles.card} aria-labelledby="user-parent">
@@ -98,7 +108,7 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
         </section>
       ) : null}
 
-      {card.role === "specialist" ? (
+      {isProfessional(card) ? (
         <section className={styles.card} aria-labelledby="user-specialist">
           <h2 id="user-specialist">{c.specialistTitle}</h2>
           {s ? (

@@ -6,7 +6,7 @@ import { ArrowIcon } from "./icons";
 import { SpecialistAvailability } from "./specialist-availability";
 import cabinet from "./cabinet.module.css";
 import styles from "./profile.module.css";
-import { isClient } from "@/lib/auth/roles";
+import { isClientOrProfessional, isParent, isProfessional } from "@/lib/auth/roles";
 
 const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 
@@ -16,13 +16,15 @@ const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace
  * nothing. Rendered inside the Cabinet's column (the standalone /schedule page now redirects there).
  */
 export async function ScheduleSections({ lang, user }: { lang: Locale; user: SessionUser }) {
-  if (!isClient(user.role) && user.role !== "specialist") return null;
+  if (!isClientOrProfessional(user)) return null;
   const m = getMessages(lang);
   const t = m.schedule;
-  // Child schedules are a parent's; an individual has no child records and no separate free-time card (ADR 0011).
-  if (user.role === "individual") return null;
-  const isParent = user.role === "parent";
-  const [children, freeTime] = await Promise.all([isParent ? listChildren(user.id) : null, isParent ? null : getSpecialistAvailability(user.id)]);
+  // Child schedules are a parent's, free time a professional's; a person may have both (ADR 0013). Someone who only
+  // looks for a specialist for themself has neither card (ADR 0011).
+  const parent = isParent(user);
+  const professional = isProfessional(user);
+  if (!parent && !professional) return null;
+  const [children, freeTime] = await Promise.all([parent ? listChildren(user.id) : null, professional ? getSpecialistAvailability(user.id) : null]);
   const currentYear = new Date().getUTCFullYear();
   const am = m.parent.availability;
 

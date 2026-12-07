@@ -13,19 +13,24 @@ type Props = {
   categories: { slug: string; name: string }[];
   defaultDirection: string;
   defaultName: string;
+  /** The sender is both a client and a parent (ADR 0013): the form asks whom the request is for. */
+  askForWhom?: boolean;
 };
 
 /** Request form on the specialist page. Sending is not a purchase: nothing is paid and no time is booked. */
-export function RequestForm({ lang, m, specialistId, categories, defaultDirection, defaultName }: Props) {
+export function RequestForm({ lang, m, specialistId, categories, defaultDirection, defaultName, askForWhom = false }: Props) {
   const uid = useId();
   const f = m.form;
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The parent's children that have a weekly schedule; picking one fills "convenient time" with an editable copy.
+  // The parent's children. Picking one fills "convenient time" with an editable copy of its weekly schedule (when it has
+  // one) and offers to pass the child's card to the specialist, which needs its own tick (consent).
   const [schedules, setSchedules] = useState<{ id: string; title: string; summary: string }[]>([]);
   const [scheduleId, setScheduleId] = useState("");
   const [contactTime, setContactTime] = useState("");
+  const [forWhom, setForWhom] = useState<"self" | "child">(askForWhom ? "self" : "child");
+  const [shareChild, setShareChild] = useState(false);
   const typed = useRef(false);
 
   useEffect(() => {
@@ -36,7 +41,7 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
         const list = Array.isArray(data?.children) ? data.children : [];
         if (!live || list.length === 0) return;
         setSchedules(list);
-        // Prefill with the first child's schedule unless the parent already typed; they can change or remove it.
+        // Prefill with the first child and its schedule unless the parent already typed; they can change or remove it.
         if (typed.current) return;
         setScheduleId(list[0].id);
         setContactTime(list[0].summary);
@@ -60,6 +65,9 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
       preferredFormat: String(data.get("preferredFormat") ?? ""),
       contactTime: String(data.get("contactTime") ?? ""),
       comment: String(data.get("comment") ?? ""),
+      ...(askForWhom ? { forWhom: String(data.get("forWhom") ?? "") } : {}),
+      // The card goes only with the consent ticked, and only with a request for a child.
+      ...(childAsked && scheduleId && shareChild ? { childId: scheduleId, shareChild: true } : {}),
     });
     setPending(false);
     if (res.ok) setSent(true);
@@ -79,6 +87,8 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
     );
   }
 
+  const childAsked = schedules.length > 0 && forWhom === "child";
+  const pickedChild = schedules.find((c) => c.id === scheduleId) ?? null;
   const errorText = error ? (Object.hasOwn(m.errors, error) ? m.errors[error as keyof typeof m.errors] : m.errors.server_error) : null;
 
   return (
@@ -92,6 +102,19 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
         ) : null}
       </div>
       <form className={styles.form} onSubmit={onSubmit}>
+        {askForWhom ? (
+          <fieldset className={styles.choiceGroup}>
+            <legend className={styles.legend}>{f.forWhom}</legend>
+            {(["self", "child"] as const).map((w) => (
+              <div key={w} className={styles.choice}>
+                <input id={`${uid}-for-${w}`} type="radio" name="forWhom" value={w} defaultChecked={w === "self"} onChange={() => setForWhom(w)} required />
+                <label htmlFor={`${uid}-for-${w}`} className={styles.choiceText}>
+                  {f.forWhomOptions[w]}
+                </label>
+              </div>
+            ))}
+          </fieldset>
+        ) : null}
         <div className={styles.field}>
           <label htmlFor={`${uid}-name`}>{f.name}</label>
           <input id={`${uid}-name`} name="contactName" className={styles.input} autoComplete="name" maxLength={80} defaultValue={defaultName} required />
@@ -132,9 +155,9 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
             <option value="offline">{m.formats.offline}</option>
           </select>
         </div>
-        {schedules.length > 0 ? (
+        {childAsked ? (
           <div className={styles.field}>
-            <label htmlFor={`${uid}-sched`}>{f.fromSchedule}</label>
+            <label htmlFor={`${uid}-sched`}>{f.child}</label>
             <select
               id={`${uid}-sched`}
               className={styles.input}
@@ -142,16 +165,28 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
               aria-controls={`${uid}-time`}
               onChange={(e) => {
                 setScheduleId(e.target.value);
-                setContactTime(schedules.find((c) => c.id === e.target.value)?.summary ?? "");
+                const summary = schedules.find((c) => c.id === e.target.value)?.summary ?? "";
+                if (summary || !typed.current) setContactTime(summary);
               }}
             >
-              <option value="">{f.fromScheduleNone}</option>
+              <option value="">{f.childNone}</option>
               {schedules.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
                 </option>
               ))}
             </select>
+            {pickedChild ? (
+              <label className={styles.checkLine} style={{ marginTop: 8 }}>
+                <input type="checkbox" name="shareChild" checked={shareChild} onChange={(e) => setShareChild(e.target.checked)} aria-describedby={`${uid}-share-hint`} />
+                <span>{f.shareChild.replace("{name}", pickedChild.title)}</span>
+              </label>
+            ) : null}
+            {pickedChild ? (
+              <p id={`${uid}-share-hint`} className={styles.hint}>
+                {f.shareChildHint}
+              </p>
+            ) : null}
           </div>
         ) : null}
         <div className={styles.field}>
@@ -169,7 +204,7 @@ export function RequestForm({ lang, m, specialistId, categories, defaultDirectio
             aria-describedby={`${uid}-time-hint`}
           />
           <p id={`${uid}-time-hint`} className={styles.hint}>
-            {schedules.length > 0 ? f.scheduleHint : f.timeHint}
+            {childAsked && pickedChild?.summary ? f.scheduleHint : f.timeHint}
           </p>
         </div>
         <div className={styles.field}>

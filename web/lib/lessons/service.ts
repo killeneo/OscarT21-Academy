@@ -52,7 +52,7 @@ export type SeriesRow = {
   /** The contact name the parent entered in the request (for the specialist); the parent's own view does not need it. */
   parentName: string;
   child: ChildCard | null;
-  /** Booked by an individual for themself (ADR 0011): there is no child record, by design. */
+  /** Booked by a person for themself (ADR 0011, 0013: the request says so): there is no child record, by design. */
   forSelf: boolean;
   side: Side;
 };
@@ -62,11 +62,10 @@ const SERIES_SELECT = `
          r.help_direction, p.id AS specialist_profile_id, p.display_name AS specialist_name, r.contact_name,
          c.label AS child_label, c.birth_year AS child_birth_year, c.directions AS child_directions,
          CASE WHEN p.user_id = $1 THEN 'specialist' ELSE 'parent' END AS side,
-         (s.child_id IS NULL AND cu.role = 'individual') AS for_self
+         (s.child_id IS NULL AND r.for_self) AS for_self
     FROM lesson_series s
     JOIN service_requests r ON r.id = s.request_id
     JOIN specialist_profiles p ON p.id = s.specialist_profile_id
-    JOIN users cu ON cu.id = s.parent_user_id
     LEFT JOIN child_profiles c ON c.id = s.child_id`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -152,10 +151,10 @@ async function busyCells(q: PoolClient | ReturnType<typeof db>, specialistProfil
  * (the specialist's free time ∩ the child's time, minus everything already booked for either of them). Null when the
  * request is not the parent's, not accepted, or already has an active series.
  */
-export async function bookingContext(parentUserId: string, requestId: string, forSelf = false): Promise<BookingContext | null> {
+export async function bookingContext(parentUserId: string, requestId: string): Promise<BookingContext | null> {
   if (!isUuid(requestId)) return null;
-  const { rows } = await db().query<{ profile_id: string; slots: unknown; tz: unknown }>(
-    `SELECT p.id AS profile_id, p.availability AS slots, p.availability_tz AS tz
+  const { rows } = await db().query<{ profile_id: string; slots: unknown; tz: unknown; for_self: boolean }>(
+    `SELECT p.id AS profile_id, p.availability AS slots, p.availability_tz AS tz, r.for_self
        FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
       WHERE r.id = $1::uuid AND r.parent_user_id = $2 AND r.status = 'accepted'
         AND NOT EXISTS (SELECT 1 FROM lesson_series s WHERE s.request_id = r.id AND s.status = 'active')`,
@@ -164,8 +163,8 @@ export async function bookingContext(parentUserId: string, requestId: string, fo
   const r = rows[0];
   if (!r) return null;
   const specialist = storedAvailability(r.slots, r.tz);
-  if (forSelf) {
-    // An individual: one entry for themself, inside the specialist's free time minus everything booked for either.
+  if (r.for_self) {
+    // A request for themself: one entry for themself, inside the specialist's free time minus everything booked for either.
     const availability = wholeWeek(specialist.timezone);
     const busy = await busyCells(db(), r.profile_id, { kind: "self", userId: parentUserId });
     const windows = freeWindows({ specialist: specialist.slots, specialistTz: specialist.timezone, child: availability.slots, childTz: availability.timezone, busyCells: busy });
@@ -195,25 +194,25 @@ export async function bookSeries(
   parentUserId: string,
   requestId: string,
   body: { childId: unknown; slots: unknown; subject: unknown },
-  forSelf = false,
 ): Promise<Result<{ id: string; notices: Notice[] }>> {
   if (!isUuid(requestId)) return { ok: false, error: "not_found" };
   const subject = parseSubject(body.subject);
-  // A parent books for a child id; an individual only for themself. Neither can book the other way round.
-  const shapeOk = forSelf ? body.childId === SELF_LEARNER || body.childId === undefined || body.childId === null : isUuid(body.childId);
-  if (subject === null || !shapeOk) return { ok: false, error: "invalid_input", issue: "shape" };
-  const learner: Learner = forSelf ? { kind: "self", userId: parentUserId } : { kind: "child", id: body.childId as string };
-  const childId = learner.kind === "child" ? learner.id : null;
+  if (subject === null) return { ok: false, error: "invalid_input", issue: "shape" };
   try {
     return await tx(async (c): Promise<Result<{ id: string; notices: Notice[] }>> => {
-      const req = await c.query<{ status: string; profile_id: string; specialist_user_id: string }>(
-        `SELECT r.status, r.specialist_profile_id AS profile_id, p.user_id AS specialist_user_id
+      const req = await c.query<{ status: string; profile_id: string; specialist_user_id: string; for_self: boolean }>(
+        `SELECT r.status, r.specialist_profile_id AS profile_id, p.user_id AS specialist_user_id, r.for_self
            FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
           WHERE r.id = $1::uuid AND r.parent_user_id = $2 FOR UPDATE OF r`,
         [requestId, parentUserId],
       );
       const r = req.rows[0];
       if (!r) return { ok: false, error: "not_found" };
+      // A request for a child books for a child id; one for themself only for themself (the request decides, ADR 0013).
+      const shapeOk = r.for_self ? body.childId === SELF_LEARNER || body.childId === undefined || body.childId === null : isUuid(body.childId);
+      if (!shapeOk) return { ok: false, error: "invalid_input", issue: "shape" };
+      const learner: Learner = r.for_self ? { kind: "self", userId: parentUserId } : { kind: "child", id: body.childId as string };
+      const childId = learner.kind === "child" ? learner.id : null;
       if (r.status !== "accepted") return { ok: false, error: "invalid_transition" };
       const prof = await c.query<{ slots: unknown; tz: unknown }>(
         "SELECT availability AS slots, availability_tz AS tz FROM specialist_profiles WHERE id = $1 FOR UPDATE",

@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
+import { hasProfessionalRoleSql } from "@/lib/auth/role-sql";
 import { requestStatusRecipient, type Notice } from "@/lib/notifications/kinds";
 import { notify } from "@/lib/notifications/service";
 import { endSeriesOfRequest } from "@/lib/lessons/service";
@@ -7,7 +8,7 @@ import { isUuid } from "./validate";
 import { nextStatus, type Actor, type RequestAction, type RequestStatus } from "./state";
 import type { RequestInput } from "./validate";
 
-export type ServiceError = "not_found" | "forbidden" | "unavailable" | "duplicate_request" | "invalid_transition";
+export type ServiceError = "not_found" | "forbidden" | "unavailable" | "duplicate_request" | "invalid_transition" | "invalid_child";
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ServiceError };
 
 export type RequestRow = {
@@ -31,6 +32,8 @@ export type RequestRow = {
    * (help for a child), ADR 0011. A neutral label only; nothing about the person's needs. Null for the sender's view.
    */
   forSelf: boolean | null;
+  /** Name or nickname of the child whose card was passed with the request ("" when unnamed); null when none was passed. */
+  childLabel: string | null;
 };
 
 type Tx<T> = (client: PoolClient) => Promise<T>;
@@ -57,25 +60,32 @@ export async function categorySlugs(): Promise<Set<string>> {
 }
 
 /**
- * Creates a request from a parent. Only parents may send one, only to a published profile that has an active owner
+ * Creates a request from a client (ADR 0013: `client` or `parent`; `forSelf` says whom it is for). Only clients may send one, only to a published profile that has an active owner
  * (demo profiles have none and cannot answer). "Unavailable" covers every other case so hidden profiles are not
  * revealed. One open request per parent and specialist is enforced by a unique index.
  */
-export async function createRequest(parentUserId: string, input: RequestInput): Promise<Result<{ id: string; notices: Notice[] }>> {
+export async function createRequest(parentUserId: string, input: RequestInput, forSelf: boolean): Promise<Result<{ id: string; notices: Notice[] }>> {
   return transaction(async (client) => {
     const { rows: profiles } = await client.query<{ id: string; user_id: string }>(
       `SELECT p.id, p.user_id FROM specialist_profiles p JOIN users u ON u.id = p.user_id
-        WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND u.role = 'specialist' AND p.user_id <> $2::uuid`,
+        WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND ${hasProfessionalRoleSql("u.id")} AND p.user_id <> $2::uuid`,
       [input.specialistId, parentUserId],
     );
     if (!profiles[0]) return { ok: false as const, error: "unavailable" as const };
+    // A child's card goes only with a request for a child, and only the sender's own child (anyone else's id is refused
+    // the same way as an unknown one).
+    if (input.childId) {
+      const own = forSelf ? { rows: [] } : await client.query("SELECT 1 FROM child_profiles WHERE id = $1::uuid AND parent_user_id = $2", [input.childId, parentUserId]);
+      if (own.rows.length === 0) return { ok: false as const, error: "invalid_child" as const };
+    }
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO service_requests
-         (parent_user_id, specialist_profile_id, status, contact_name, contact_phone, help_direction, preferred_format, contact_time, comment)
-       VALUES ($1, $2, 'sent', $3, $4, $5, $6, $7, $8)
+         (parent_user_id, specialist_profile_id, status, contact_name, contact_phone, help_direction, preferred_format, contact_time, comment, for_self,
+          child_id, child_shared_at)
+       VALUES ($1, $2, 'sent', $3, $4, $5, $6, $7, $8, $9, $10::uuid, CASE WHEN $10::uuid IS NULL THEN NULL ELSE now() END)
        ON CONFLICT DO NOTHING
        RETURNING id`,
-      [parentUserId, input.specialistId, input.contactName, input.contactPhone, input.helpDirection, input.preferredFormat, input.contactTime, input.comment],
+      [parentUserId, input.specialistId, input.contactName, input.contactPhone, input.helpDirection, input.preferredFormat, input.contactTime, input.comment, forSelf, input.childId],
     );
     const id = inserted.rows[0]?.id;
     if (!id) return { ok: false as const, error: "duplicate_request" as const };
@@ -143,9 +153,8 @@ export async function listForSpecialist(userId: string): Promise<RequestRow[]> {
   const { rows } = await db().query(
     `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
             r.decline_reason, r.contact_name, r.contact_phone, r.contact_name AS counterpart_name, p.id AS specialist_id,
-            (c.role = 'individual') AS for_self
+            r.for_self
        FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
-       JOIN users c ON c.id = r.parent_user_id
       WHERE p.user_id = $1 ORDER BY r.created_at DESC LIMIT ${LIMIT}`,
     [userId],
   );
@@ -156,21 +165,21 @@ export async function listForSpecialist(userId: string): Promise<RequestRow[]> {
  * One request, for either side: the parent who sent it or the owner of the addressed profile. Anyone else gets null
  * (the page answers 404, as for an unknown id). The parent's phone is filled only for the specialist.
  */
-export async function getRequestForUser(userId: string, requestId: string): Promise<(RequestRow & { side: Actor }) | null> {
+export async function getRequestForUser(userId: string, requestId: string): Promise<(RequestRow & { side: Actor; sentForSelf: boolean }) | null> {
   if (!isUuid(requestId)) return null;
   const { rows } = await db().query(
     `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
             r.decline_reason, r.contact_name, r.contact_phone, p.id AS specialist_id,
             CASE WHEN p.user_id = $1 THEN r.contact_name ELSE p.display_name END AS counterpart_name,
-            (p.user_id = $1) AS for_specialist, (c.role = 'individual') AS for_self
+            (p.user_id = $1) AS for_specialist, r.for_self, k.label AS child_label
        FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
-       JOIN users c ON c.id = r.parent_user_id
+       LEFT JOIN child_profiles k ON k.id = r.child_id
       WHERE r.id = $2::uuid AND (r.parent_user_id = $1 OR p.user_id = $1)`,
     [userId, requestId],
   );
   const r = rows[0];
   if (!r) return null;
-  return { ...toRow(r, r.for_specialist), side: r.for_specialist ? "specialist" : "parent" };
+  return { ...toRow(r, r.for_specialist), side: r.for_specialist ? "specialist" : "parent", sentForSelf: r.for_self === true };
 }
 
 /** The parent's currently open request to this specialist, if any (used to replace the form with a status). */
@@ -188,7 +197,7 @@ export async function canReceiveRequests(specialistId: string): Promise<boolean>
   if (!isUuid(specialistId)) return false;
   const { rows } = await db().query(
     `SELECT 1 FROM specialist_profiles p JOIN users u ON u.id = p.user_id
-      WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND u.role = 'specialist'`,
+      WHERE p.id = $1::uuid AND p.is_published AND u.status = 'active' AND ${hasProfessionalRoleSql("u.id")}`,
     [specialistId],
   );
   return rows.length === 1;
@@ -211,5 +220,49 @@ function toRow(r: any, forSpecialist: boolean): RequestRow {
     contactName: forSpecialist ? r.contact_name : null,
     contactPhone: forSpecialist ? r.contact_phone : null,
     forSelf: forSpecialist ? r.for_self === true : null,
+    childLabel: typeof r.child_label === "string" ? r.child_label : null,
   };
+}
+
+/** While a request is declined or cancelled, the specialist no longer sees the child's card or the parent's contacts. */
+const SHARED_SQL = "r.status NOT IN ('declined', 'cancelled')";
+
+export type SharedChildCard = {
+  label: string; birthYear: number; city: string | null; interests: string; education: string; needs: string[]; needsOther: string;
+};
+
+/**
+ * The card of the child the parent passed with this request, read live from the child's record: for the addressed
+ * specialist only, and only while the request is not declined or cancelled. Anyone else gets null.
+ */
+export async function sharedChildCard(viewerId: string, requestId: string): Promise<SharedChildCard | null> {
+  if (!isUuid(requestId)) return null;
+  const { rows } = await db().query<SharedChildCard>(
+    `SELECT k.label, k.birth_year AS "birthYear", k.city, k.interests, k.education, k.needs, k.needs_other AS "needsOther"
+       FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+       JOIN child_profiles k ON k.id = r.child_id AND k.parent_user_id = r.parent_user_id
+      WHERE r.id = $1::uuid AND p.user_id = $2 AND ${SHARED_SQL}`,
+    [requestId, viewerId],
+  );
+  return rows[0] ?? null;
+}
+
+export type SharedParentContacts = { relation: string; phone: string | null; email: string | null };
+
+/**
+ * The sender's parent questionnaire as the addressed specialist may see it: the relation to the child and only the
+ * contacts the parent switched on. Same audience and statuses as the child's card; null for everyone else.
+ */
+export async function sharedParentContacts(viewerId: string, requestId: string): Promise<SharedParentContacts | null> {
+  if (!isUuid(requestId)) return null;
+  const { rows } = await db().query<SharedParentContacts>(
+    `SELECT pp.relation,
+            CASE WHEN pp.show_contact_phone THEN pp.contact_phone END AS phone,
+            CASE WHEN pp.show_contact_email THEN pp.contact_email END AS email
+       FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+       JOIN parent_profiles pp ON pp.user_id = r.parent_user_id
+      WHERE r.id = $1::uuid AND p.user_id = $2 AND NOT r.for_self AND ${SHARED_SQL}`,
+    [requestId, viewerId],
+  );
+  return rows[0] ?? null;
 }

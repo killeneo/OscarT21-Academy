@@ -124,11 +124,14 @@ export function sendPasswordResetEmail(to: string, lang: Locale, token: string) 
   return sendMail(to, t.resetSubject, t.resetBody(`${siteUrl}/${lang}/reset-password#token=${encodeURIComponent(token)}`));
 }
 
-/** Step 1 of sign-up: the link to set a password. The account is created only when the link is used. */
-export function sendSignupEmail(to: string, lang: Locale, token: string, role: string) {
+/**
+ * Step 1 of sign-up: the link to set a password. The account is created only when the link is used. `roles` is the
+ * preselection for the next step (`encodeChoice`), nothing more.
+ */
+export function sendSignupEmail(to: string, lang: Locale, token: string, roles: string) {
   const t = TEXT[lang];
   // The token goes in the fragment: browsers never send it to the server, so it stays out of access logs (R-04).
-  const query = new URLSearchParams({ role }).toString();
+  const query = new URLSearchParams({ roles }).toString();
   const fragment = new URLSearchParams({ token }).toString();
   return sendMail(to, t.signupSubject, t.signupBody(`${siteUrl}/${lang}/register/complete?${query}#${fragment}`));
 }

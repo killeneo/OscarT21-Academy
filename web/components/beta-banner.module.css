@@ -74,18 +74,6 @@
   background: rgba(255, 255, 255, 0.12);
 }
 
-.text {
-  font-size: 0.9rem;
-  line-height: 1.45;
-}
-
-.text strong {
-  font-weight: 700;
-}
-
-.note {
-  opacity: 0.92;
-}
 
 .close {
   position: absolute;
@@ -112,28 +100,6 @@
 .close:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
-}
-
-/* Phones: keep the bar compact; the secondary sentence is dropped from view but stays for screen readers. */
-@media (max-width: 600px) {
-  .banner {
-    justify-content: flex-start;
-    padding-left: 16px;
-  }
-
-  .inner {
-    justify-content: flex-start;
-    text-align: start;
-  }
-
-  .note {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 :global(html[data-beta-banner="closed"]) .banner {

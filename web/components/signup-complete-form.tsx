@@ -1,23 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import type { SignupChoice } from "@/lib/auth/roles";
 import type { Messages } from "@/lib/i18n";
-import type { Role } from "./auth-form";
 import { useLinkToken } from "./link-token";
 import { ErrorBox, InvalidLink, postJson, settleLinkToken } from "./recovery-forms";
+import { RolePicker, choiceComplete, choicePayload, focusFeaturesConsent, focusFirstRole, offeredChoice } from "./role-picker";
+import { featuresNeedConsent, savePendingDetails, usePendingDetails, type SignupDetails } from "./signup-details";
 import styles from "./auth.module.css";
-
-const ROLES: Role[] = ["parent", "individual", "specialist", "organization"];
 
 type Props = {
   lang: string;
   m: Messages["auth"];
+  roleTexts: Messages["accountRoles"];
+  detailGroups: Messages["badges"]["options"]["features"];
   s: Messages["signup"];
   consent: Messages["consent"];
   token: string;
   email: string;
-  initialRole: Role;
+  initialChoice: SignupChoice;
 };
 
 type GateProps = Omit<Props, "token" | "email"> & { r: Messages["recovery"] };
@@ -64,13 +66,20 @@ export function SignupCompleteGate({ r, ...props }: GateProps) {
 }
 
 /**
- * Sign-up, step 2 (opened from the mailed link): the address owner chooses the role, name and password and gives
- * their own consent. The role from the link is only a preselection.
+ * Sign-up, step 2 (opened from the mailed link): the address owner chooses the account kind and roles, name and
+ * password and gives their own consent. The roles from the link are only a preselection.
  */
-export function SignupCompleteForm({ lang, m, s, consent, token, email, initialRole }: Props) {
+export function SignupCompleteForm({ lang, m, roleTexts, detailGroups, s, consent, token, email, initialChoice }: Props) {
   const router = useRouter();
   const uid = useId();
-  const [role, setRole] = useState<Role>(initialRole);
+  const [choice, setChoice] = useState<SignupChoice>(() => offeredChoice(initialChoice));
+  const [rolesMissing, setRolesMissing] = useState(false);
+  // What was ticked on the first form in this browser comes back here (it is not in the mailed link).
+  const restored = usePendingDetails();
+  const [edited, setDetails] = useState<SignupDetails | null>(null);
+  const details = edited ?? restored;
+  const [featuresConsentMissing, setFeaturesConsentMissing] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
   const [pending, setPending] = useState(false);
@@ -78,6 +87,18 @@ export function SignupCompleteForm({ lang, m, s, consent, token, email, initialR
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!choiceComplete(choice)) {
+      setRolesMissing(true);
+      setError("roles_required");
+      focusFirstRole(event.currentTarget);
+      return;
+    }
+    if (featuresNeedConsent(choice, details)) {
+      setFeaturesConsentMissing(true);
+      setError("features_consent_required");
+      focusFeaturesConsent(event.currentTarget);
+      return;
+    }
     if (!consentChecked) {
       setError("consent_required");
       return;
@@ -89,12 +110,13 @@ export function SignupCompleteForm({ lang, m, s, consent, token, email, initialR
       token,
       password: String(form.get("password") ?? ""),
       displayName: String(form.get("displayName") ?? ""),
-      role,
+      ...choicePayload(choice),
       consent: true,
       lang,
     });
     settleLinkToken("signup", res);
     if (res.ok) {
+      savePendingDetails(choice, details);
       router.replace(`/${lang}/onboarding`);
       router.refresh();
       return;
@@ -105,20 +127,38 @@ export function SignupCompleteForm({ lang, m, s, consent, token, email, initialR
 
   return (
     <>
-      <ErrorBox m={m} code={error} />
+      <ErrorBox m={m} code={error} id={`${uid}-error`} />
       <p className={styles.notice}>{s.forEmail.replace("{email}", email)}</p>
       <p className={styles.hint}>{s.notYou}</p>
 
-      <form className={styles.form} onSubmit={onSubmit}>
-        <fieldset className={styles.roles}>
-          <legend className={styles.legend}>{m.roleLegend}</legend>
-          {ROLES.map((r) => (
-            <label key={r} className={styles.roleOption}>
-              <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} />
-              <span>{m.roles[r]}</span>
-            </label>
-          ))}
-        </fieldset>
+      <form ref={formRef} className={styles.form} onSubmit={onSubmit}>
+        <RolePicker
+          m={roleTexts}
+          value={choice}
+          onChange={(next) => {
+            setChoice(next);
+            if (rolesMissing && choiceComplete(next)) {
+              setRolesMissing(false);
+              setError(null);
+            }
+          }}
+          allowOrganization
+          errorId={`${uid}-error`}
+          invalid={rolesMissing}
+          details={{
+            value: details,
+            onChange: (next) => {
+              setDetails(next);
+              if (featuresConsentMissing && !featuresNeedConsent(choice, next)) {
+                setFeaturesConsentMissing(false);
+                setError(null);
+              }
+            },
+            groups: detailGroups,
+            consentInvalid: featuresConsentMissing,
+            consentErrorId: `${uid}-error`,
+          }}
+        />
 
         <div className={styles.field}>
           <label htmlFor={`${uid}-name`}>

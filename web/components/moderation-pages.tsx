@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/auth/roles";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import type { SessionUser } from "@/lib/auth/session";
@@ -9,6 +10,7 @@ import { moderationActions } from "@/lib/verification/state";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
 import { ModerationDecision } from "./moderation-decision";
+import { ModerationPhoto } from "./moderation-photo";
 import { ModerationSections } from "./moderation-org-pages";
 import { CheckList, DocumentList } from "./verification-parts";
 import cabinet from "./cabinet.module.css";
@@ -24,7 +26,7 @@ const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace
 async function staffOnly(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (user.role !== "moderator" && user.role !== "admin") notFound();
+  if (!isStaff(user)) notFound();
   return user;
 }
 
@@ -53,7 +55,7 @@ async function QueueBody({ lang, searchParams }: { lang: Locale; searchParams: P
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -162,11 +164,15 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
     [t.fields.qualification, p.qualification],
     [t.fields.headline, p.headline],
     [t.fields.bio, p.bio],
+    [m.profile.details.skills, p.skills],
+    [m.profile.details.interests, p.interests],
+    [m.profile.details.birthYear, p.birthYear === null ? "" : String(p.birthYear)],
+    [m.onboarding.gender.legend, p.gender === "male" || p.gender === "female" ? m.onboarding.gender[p.gender] : ""],
   ];
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <p style={{ marginBottom: 20 }}>
           <a href={`/${lang}/moderation?${new URLSearchParams({ status: (QUEUE_STATUSES as readonly string[]).includes(p.status) ? p.status : "awaiting_moderation" })}`} className={cabinet.linkAll} style={{ marginTop: 0 }}>
@@ -199,6 +205,15 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
                 ))}
               </dl>
             </section>
+
+            {p.hasPhoto || p.hasPendingPhoto ? (
+              <section className={cabinet.card} aria-labelledby="mod-photo">
+                <h2 id="mod-photo" className={cabinet.cardTitle}>
+                  {t.photo.title}
+                </h2>
+                <ModerationPhoto profileId={p.id} hasPhoto={p.hasPhoto} hasPending={p.hasPendingPhoto} m={t.photo} />
+              </section>
+            ) : null}
 
             <section className={cabinet.card} aria-labelledby="mod-docs">
               <h2 id="mod-docs" className={cabinet.cardTitle}>

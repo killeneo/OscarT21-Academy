@@ -2,9 +2,10 @@
 // administrator; every change here is recorded in audit_events with the acting administrator.
 import { db } from "@/lib/auth/db";
 import { escapeLike } from "@/lib/search/params";
+import { isPersonRole, type AccountKind, type PersonRole } from "@/lib/auth/roles";
 import {
   ADMIN_PAGE_SIZE, userActionAllowed,
-  type CategoryInput, type Role, type UserAction, type UserFilters, type UserStatus,
+  type CategoryInput, type UserAction, type UserFilters, type UserStatus,
 } from "./validate";
 
 export type AdminError = "not_found" | "forbidden" | "invalid_transition" | "already_exists";
@@ -16,7 +17,8 @@ export type AdminUserRow = {
   id: string;
   email: string | null;
   displayName: string;
-  role: Role;
+  accountKind: AccountKind;
+  roles: PersonRole[];
   status: UserStatus;
   emailVerified: boolean;
   createdAt: Date;
@@ -32,7 +34,11 @@ export async function listUsers(f: UserFilters): Promise<{ rows: AdminUserRow[];
   }
   if (f.role) {
     args.push(f.role);
-    where.push(`u.role = $${args.length}`);
+    where.push(
+      isPersonRole(f.role)
+        ? `EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $${args.length}::person_role)`
+        : `u.account_kind = $${args.length}::account_kind`,
+    );
   }
   if (f.status) {
     args.push(f.status);
@@ -40,7 +46,8 @@ export async function listUsers(f: UserFilters): Promise<{ rows: AdminUserRow[];
   }
   args.push(ADMIN_PAGE_SIZE, (f.page - 1) * ADMIN_PAGE_SIZE);
   const { rows } = await db().query<AdminUserRow & { total: number }>(
-    `SELECT u.id, u.email, u.display_name AS "displayName", u.role, u.status,
+    `SELECT u.id, u.email, u.display_name AS "displayName", u.account_kind AS "accountKind", u.status,
+            ARRAY(SELECT r.role::text FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles,
             u.email_verified_at IS NOT NULL AS "emailVerified", u.created_at AS "createdAt",
             count(*) OVER ()::int AS total
        FROM users u
@@ -61,7 +68,10 @@ export async function setUserStatus(actorId: string, targetId: string, action: U
   const client = await db().connect();
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query<{ id: string; role: string; status: string }>("SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE", [targetId]);
+    const { rows } = await client.query<{ id: string; accountKind: string; status: string }>(
+      `SELECT id, account_kind AS "accountKind", status FROM users WHERE id = $1 FOR UPDATE`,
+      [targetId],
+    );
     const target = rows[0];
     if (!target) {
       await client.query("ROLLBACK");
@@ -182,7 +192,7 @@ export async function listAudit(page: number): Promise<{ rows: AuditRow[]; total
          FROM verification_events v JOIN specialist_profiles p ON p.id = v.specialist_profile_id
         WHERE v.actor_user_id IS NOT NULL AND v.actor_user_id IS DISTINCT FROM p.user_id
      )
-     SELECT l.id, l.created_at AS "createdAt", l.action, a.display_name AS "actorName", a.role AS "actorRole",
+     SELECT l.id, l.created_at AS "createdAt", l.action, a.display_name AS "actorName", a.account_kind AS "actorRole",
             t.display_name AS "targetName", t.email AS "targetEmail", l.slug, l.reason,
             count(*) OVER ()::int AS total
        FROM log l

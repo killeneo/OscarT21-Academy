@@ -13,7 +13,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/requests/[id]/a
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
     const { id, attachmentId } = await ctx.params;
-    const file = await readAttachment({ id: user.id, role: user.role }, id, attachmentId);
+    const file = await readAttachment(user, id, attachmentId);
     if (!file) return fail("not_found", 404);
     return new Response(new Uint8Array(file.bytes), {
       status: 200,

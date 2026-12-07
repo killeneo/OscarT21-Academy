@@ -1,3 +1,4 @@
+import { isStaff } from "@/lib/auth/roles";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
@@ -19,7 +20,7 @@ type Query = Record<string, string | string[] | undefined>;
 async function staffOnly(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (user.role !== "moderator" && user.role !== "admin") notFound();
+  if (!isStaff(user)) notFound();
   return user;
 }
 
@@ -39,7 +40,7 @@ async function ListBody({ lang, searchParams }: { lang: Locale; searchParams: Pr
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -117,7 +118,7 @@ async function ViewBody({ lang, id, searchParams }: { lang: Locale; id: Promise<
   const t = m.chat.moderation;
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

@@ -130,11 +130,14 @@ const post = (path, body, opts = {}) => call("POST", path, { ...opts, body });
  */
 async function register(role = "parent") {
   const email = uniq();
+  // Staff and organizations are account kinds; parent and specialist are roles of a person account (ADR 0013).
+  const kind = ["moderator", "admin", "organization"].includes(role) ? role : "person";
   const { rows } = await db.query(
-    `INSERT INTO users (email, email_verified_at, display_name, role, status, privacy_consent_at, privacy_consent_version, onboarding_completed_at, city, locale)
-     VALUES ($1, now(), 'Cmp Test', $2::user_role, 'active', now(), 'test', now(), 'tashkent', 'ru') RETURNING id`,
-    [email, role],
+    `INSERT INTO users (email, email_verified_at, display_name, account_kind, status, privacy_consent_at, privacy_consent_version, onboarding_completed_at, city, locale)
+     VALUES ($1, now(), 'Cmp Test', $2::account_kind, 'active', now(), 'test', now(), 'tashkent', 'ru') RETURNING id`,
+    [email, kind],
   );
+  if (kind === "person") await db.query("INSERT INTO user_roles (user_id, role) VALUES ($1, $2::person_role)", [rows[0].id, role]);
   const token = randomBytes(32).toString("base64url");
   await db.query("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [rows[0].id, sha256(token)]);
   // The cookie is "session" on a dev server and "__Host-session" in production; send both.
@@ -318,7 +321,7 @@ describe("complaints (black-box)", { skip: !up || !db ? "server or database (wit
     const r = await post("/api/complaints", { target: "request_user", targetId: c.id, reason: "spam" }, { cookie: c.parent.session });
     assert.equal(r.status, 201);
     // The reported specialist later becomes a moderator.
-    await db.query("UPDATE users SET role = 'moderator' WHERE id = $1", [c.spec.id]);
+    await db.query("UPDATE users SET account_kind = 'moderator' WHERE id = $1", [c.spec.id]);
     assert.equal((await post(`/api/moderation/complaints/${r.json.id}`, { to: "rejected", reason: "Not a violation" }, { cookie: c.spec.session })).status, 403);
     assert.equal((await db.query("SELECT status FROM complaints WHERE id = $1", [r.json.id])).rows[0].status, "new");
   });

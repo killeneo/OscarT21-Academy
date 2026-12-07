@@ -1,5 +1,6 @@
 // Pure input rules of the MVP cabinets: specialist services, children, organization profiles and their moderation
-// (no imports, unit-tested with node --test).
+// (pure modules only, unit-tested with node --test).
+import { parseAudiences, type OrgAudience } from "../profile/audiences.ts";
 
 const CONTROL_LINE = /[\u0000-\u001f\u007f]/;
 const CONTROL_MULTI = /[\u0000-\u0009\u000b-\u001f\u007f]/;
@@ -92,14 +93,19 @@ export function parseSpecialistNeeds(raw: unknown): string[] | null {
   return SPECIALIST_NEEDS.filter((n) => raw.includes(n));
 }
 
-export type ChildInput = { label: string; birthYear: number; directions: string[]; needs: ChildNeed[]; needsOther: string };
+export type ChildInput = {
+  label: string; birthYear: number; directions: string[]; needs: ChildNeed[]; needsOther: string;
+  /** Added 2026-12-06 (migration 0036): the child's city (null: not given), interests and abilities, education and current occupation. */
+  city: string | null; interests: string; education: string;
+};
+export const CHILD_TEXT_MAX = 500;
 
 /**
  * A child as the parent describes them: an optional first name (no surname, no diagnosis), a birth year for an age of 0..18 and up
  * to 10 help directions (category slugs) and ticked notes from the fixed `CHILD_NEEDS` list (absent = none). "other" comes with a one-line
  * note (`needsOther`, kept only while "other" is ticked and not empty). Nothing else is accepted.
  */
-export function parseChild(body: unknown, isCategory: (slug: string) => boolean, currentYear: number): ChildInput | null {
+export function parseChild(body: unknown, isCategory: (slug: string) => boolean, currentYear: number, isCity: (v: unknown) => boolean = () => false): ChildInput | null {
   if (!body || typeof body !== "object") return null;
   const b = body as Record<string, unknown>;
   const label = line(b.label, 0, 40);
@@ -114,6 +120,10 @@ export function parseChild(body: unknown, isCategory: (slug: string) => boolean,
   if (!needs.every((n): n is ChildNeed => typeof n === "string" && (CHILD_NEEDS as readonly string[]).includes(n))) return null;
   const other = line(b.needsOther, 0, CHILD_NEEDS_OTHER_MAX);
   if (other === null) return null;
+  const city = b.city === undefined || b.city === null || b.city === "" ? null : isCity(b.city) ? (b.city as string) : undefined;
+  const interests = multi(b.interests, CHILD_TEXT_MAX);
+  const education = multi(b.education, CHILD_TEXT_MAX);
+  if (city === undefined || interests === null || education === null) return null;
   // "Other" without a note means nothing; a note without "other" is dropped.
   const keepOther = needs.includes("other") && other !== "";
   return {
@@ -122,6 +132,9 @@ export function parseChild(body: unknown, isCategory: (slug: string) => boolean,
     directions: directions as string[],
     needs: CHILD_NEEDS.filter((n) => (n === "other" ? keepOther : needs.includes(n))),
     needsOther: keepOther ? other : "",
+    city,
+    interests,
+    education,
   };
 }
 
@@ -142,6 +155,8 @@ export type OrganizationInput = {
   publicEmail: string;
   services: string;
   programs: string;
+  /** Who the organization works with (lib/profile/audiences.ts); not sent means none. */
+  audiences: OrgAudience[];
 };
 
 const ORG_TYPES = ["school", "center", "ngo", "other"] as const;
@@ -186,10 +201,11 @@ export function parseOrganization(body: unknown, isCity: (v: unknown) => boolean
   const publicEmail = normalizeEmail(b.publicEmail);
   const services = multi(b.services, 2000);
   const programs = multi(b.programs, 2000);
-  if (!name || !orgType || !city || description === null || address === null || phone === null || website === null || publicEmail === null || services === null || programs === null) {
+  const audiences = b.audiences === undefined ? [] : parseAudiences(b.audiences);
+  if (!name || !orgType || !city || description === null || address === null || phone === null || website === null || publicEmail === null || services === null || programs === null || !audiences) {
     return null;
   }
-  return { name, orgType, city, description, address, phone, website, publicEmail, services, programs };
+  return { name, orgType, city, description, address, phone, website, publicEmail, services, programs, audiences };
 }
 
 export type OrgStatus = "draft" | "pending" | "approved" | "rejected" | "blocked";

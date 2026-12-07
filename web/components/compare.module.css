@@ -64,6 +64,11 @@
   transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.28s;
 }
 
+/* Keep the scrollbars clear of the rounded corners. */
+.tray::-webkit-scrollbar-track {
+  margin-block: 18px;
+}
+
 .trayOpen {
   visibility: visible;
   transform: none;
@@ -375,6 +380,10 @@ a.go:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-float);
+}
+
+.scroller::-webkit-scrollbar-track {
+  margin-inline: 18px;
 }
 
 .scroller:focus-visible {

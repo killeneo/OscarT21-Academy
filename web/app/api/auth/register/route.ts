@@ -1,13 +1,13 @@
-import { DEFAULT_ROLE, isSelfRole } from "@/lib/auth/config";
 import { afterResponse } from "@/lib/auth/background";
 import { fail, hasSameOrigin, ok, parseEmail, parseLocale, readJson } from "@/lib/auth/http";
 import { sendAccountExistsEmail, sendSignupEmail } from "@/lib/auth/mailer";
 import { allow, allowPerIp, hashKey } from "@/lib/auth/rate-limit";
+import { encodeChoice, parseSignupChoice } from "@/lib/auth/roles";
 import { createSignupRequest } from "@/lib/auth/signup";
 import { findUserByEmail } from "@/lib/auth/users";
 
 /**
- * Sign-up, step 1: takes only an e-mail address (plus the role to preselect on the next step and the visitor's
+ * Sign-up, step 1: takes only an e-mail address (plus the roles to preselect on the next step and the visitor's
  * consent to process the address) and mails a link. The answer, its headers and its timing are the same whether
  * or not the address already has an account: the lookup and the mail happen after the response, no session is
  * created, and nothing is stored for a taken address. The account itself is created by /register/complete.
@@ -19,8 +19,10 @@ export async function POST(req: Request) {
 
     const body = await readJson(req);
     const email = parseEmail(body?.email);
-    const role = body?.role === undefined ? DEFAULT_ROLE : body.role;
-    if (!email || !isSelfRole(role)) return fail("invalid_input", 400);
+    const choice = parseSignupChoice(body);
+    // A person account needs at least one role (ADR 0013); said apart so the form can name the problem.
+    if (Array.isArray(body?.roles) && body.roles.length === 0) return fail("roles_required", 400);
+    if (!email || !choice) return fail("invalid_input", 400);
     if (body?.consent !== true) return fail("consent_required", 400);
     const lang = parseLocale(body?.lang);
 
@@ -33,7 +35,7 @@ export async function POST(req: Request) {
         if (await allow(`register:exists:${hashKey(email)}`, 1, 86400)) await sendAccountExistsEmail(email, lang);
         return;
       }
-      await sendSignupEmail(email, lang, await createSignupRequest(email), role);
+      await sendSignupEmail(email, lang, await createSignupRequest(email), encodeChoice(choice));
     });
     return ok({}, 202);
   } catch (err) {

@@ -15,6 +15,13 @@ export type CheckReport = { version: 1; items: CheckItem[] };
 
 export type CheckInput = {
   displayName: string;
+  /** Required since the questionnaire asks for first and last name separately; absent in older callers. */
+  lastName?: string;
+  /** Required since 2026-12-06 (birth year, phone); absent in older callers. */
+  birthYear?: number | null;
+  contactPhone?: string;
+  /** Required since 2026-12-06; absent in older callers. */
+  gender?: string | null;
   category: string;
   education: string;
   qualification: string;
@@ -28,7 +35,10 @@ export type CheckInput = {
 const ALLOWED = new Set(["application/pdf", "image/jpeg", "image/png"]);
 
 export function runAutoCheck(input: CheckInput): CheckReport {
-  const filled = [input.displayName, input.category, input.education, input.qualification].every((v) => v.trim() !== "");
+  const filled =
+    [input.displayName, input.lastName ?? "-", input.contactPhone ?? "-", input.category, input.education, input.qualification].every((v) => v.trim() !== "") &&
+    input.birthYear !== null &&
+    input.gender !== null;
   const items: CheckItem[] = [
     { code: "required_fields", result: filled ? "pass" : "fail" },
     { code: "diploma_present", result: input.documents.some((d) => d.kind === "diploma") ? "pass" : "fail" },

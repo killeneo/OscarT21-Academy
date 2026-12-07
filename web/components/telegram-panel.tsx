@@ -4,13 +4,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { parseTelegramResult } from "@/lib/auth/telegram-result";
 import type { Messages } from "@/lib/i18n";
-import { TelegramLogo, type Role } from "./auth-form";
+import type { SignupChoice } from "@/lib/auth/roles";
+import { TelegramLogo } from "./auth-form";
+import { choicePayload } from "./role-picker";
 import styles from "./auth.module.css";
 
 type Props = {
   mode: "login" | "register";
   lang: string;
-  role: Role;
+  /** Account kind and roles of a new account, chosen on the sign-up page. */
+  choice: SignupChoice;
   next?: string;
   /** Telegram's own sign-in page (oauth.telegram.org); it sends the browser back here with #tgAuthResult=…. */
   authUrl: string;
@@ -25,7 +28,7 @@ const CONSENT_KEY = "telegramConsent";
  * Telegram sign-in without Telegram's script: the button goes to Telegram's sign-in page, which returns here with
  * the signed data in the fragment. The data is posted to our API, which checks the signature with the bot token.
  */
-export function TelegramPanel({ mode, lang, role, next, authUrl, m, consent }: Props) {
+export function TelegramPanel({ mode, lang, choice, next, authUrl, m, consent }: Props) {
   const router = useRouter();
   const uid = useId();
   const [consentChecked, setConsentChecked] = useState(false);
@@ -57,7 +60,7 @@ export function TelegramPanel({ mode, lang, role, next, authUrl, m, consent }: P
         const res = await fetch("/api/auth/telegram", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ auth, role: isRegister ? role : "parent", consent: isRegister && consented }),
+          body: JSON.stringify({ auth, ...(isRegister ? choicePayload(choice) : {}), consent: isRegister && consented }),
         });
         const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code?: string } } | null;
         if (res.ok && data?.ok) {
@@ -72,7 +75,7 @@ export function TelegramPanel({ mode, lang, role, next, authUrl, m, consent }: P
       setPending(false);
     }
     void submit(result.data);
-  }, [isRegister, lang, next, role, router]);
+  }, [choice, isRegister, lang, next, router]);
 
   function onStart(event: MouseEvent<HTMLAnchorElement>) {
     if (pending) return event.preventDefault();

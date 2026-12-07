@@ -8,6 +8,8 @@ export type RequestInput = {
   preferredFormat: "online" | "offline" | "any";
   contactTime: string;
   comment: string;
+  /** The parent's own child whose card is passed to the specialist (with the parent's consent); null: none. */
+  childId: string | null;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,6 +70,7 @@ export function parseRequestInput(body: Record<string, unknown> | null, isCatego
   const preferredFormat = fmt === "online" || fmt === "offline" || fmt === "any" ? fmt : null;
   const contactTime = body.contactTime === undefined || body.contactTime === "" ? "" : line(body.contactTime, 0, CONTACT_TIME_MAX);
   const comment = freeText(body.comment, COMMENT_MAX);
-  if (!contactName || !contactPhone || !helpDirection || !preferredFormat || contactTime === null || comment === null) return null;
-  return { specialistId: body.specialistId.toLowerCase(), contactName, contactPhone, helpDirection, preferredFormat, contactTime, comment };
+  const childId = body.childId === undefined || body.childId === null || body.childId === "" ? null : isUuid(body.childId) ? body.childId.toLowerCase() : undefined;
+  if (!contactName || !contactPhone || !helpDirection || !preferredFormat || contactTime === null || comment === null || childId === undefined) return null;
+  return { specialistId: body.specialistId.toLowerCase(), contactName, contactPhone, helpDirection, preferredFormat, contactTime, comment, childId };
 }

@@ -3,6 +3,8 @@
 # (next to this file, never committed), fill it in, then:
 #   docker compose -f docker-compose.prod.yml up -d --build
 # Only Caddy publishes ports (80, 443). The database and the app are reachable only inside the private network.
+# The channel Telegram bot (separate repository, ADR 0014) runs as its own Compose project on this server and joins the
+# private network "platform-internal" to reach its own "bot" database in the same PostgreSQL.
 
 x-app-env: &app-env
   NODE_ENV: production
@@ -41,6 +43,25 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    networks: [internal]
+
+  # Creates or updates the "bot" role and database for the channel Telegram bot (ADR 0014), then exits.
+  # Does nothing while BOT_DB_PASSWORD is empty. The bot role has no access to the platform database.
+  bot-db:
+    image: postgres:17
+    restart: "no"
+    entrypoint: ["/bin/sh", "/bot-db.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: app
+      PGDATABASE: platform
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BOT_DB_PASSWORD: ${BOT_DB_PASSWORD:-}
+    volumes:
+      - ./deploy/bot-db.sh:/bot-db.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
     networks: [internal]
 
   # Applies new SQL migrations, then exits. The app starts only after it succeeded.
@@ -121,6 +142,8 @@ volumes:
 
 networks:
   # No route to the internet from the database or the backup job.
+  # Fixed name: the bot's Compose project attaches to it as an external network (ADR 0014).
   internal:
+    name: platform-internal
     internal: true
   edge:

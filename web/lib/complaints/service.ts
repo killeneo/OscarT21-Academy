@@ -2,7 +2,7 @@
 // Filing checks on the server that the reporter can see the target (a published profile; a request they are a side
 // of, with a chat). Moderators and administrators list, read and decide complaints; every view of a complaint card and
 // every decision is written to audit_events. Complaint texts and message snapshots are never logged.
-import { isClient } from "@/lib/auth/roles";
+import { isClient, type RoleHolder } from "@/lib/auth/roles";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
 import { notify } from "@/lib/notifications/service";
@@ -31,10 +31,10 @@ const failure = <T>(error: ComplaintError): ComplaintResult<T> => ({ ok: false, 
 type Resolved = { reportedUserId: string | null; profileId: string | null; requestId: string | null; messageId: string | null; snapshot: string };
 
 /** What the reporter may complain about, or null when the target does not exist or they cannot see it. */
-async function resolveTarget(client: PoolClient, userId: string, role: string, c: NewComplaint): Promise<Resolved | null> {
+async function resolveTarget(client: PoolClient, userId: string, who: RoleHolder, c: NewComplaint): Promise<Resolved | null> {
   if (c.target === "specialist_profile") {
-    // Clients only (parents and individuals), about a profile they can open: published, owner (if any) not suspended.
-    if (!isClient(role)) return null;
+    // Clients only (`client` or `parent`), about a profile they can open: published, owner (if any) not suspended.
+    if (!isClient(who)) return null;
     const { rows } = await client.query<{ id: string; user_id: string | null }>(
       `SELECT p.id, p.user_id FROM specialist_profiles p LEFT JOIN users u ON u.id = p.user_id
         WHERE p.id = $1 AND p.is_published AND (p.user_id IS NULL OR u.status = 'active')`,
@@ -74,12 +74,12 @@ async function resolveTarget(client: PoolClient, userId: string, role: string, c
 }
 
 /** Files a complaint. A second open complaint about the same target and more than 5 a day are refused. */
-export async function fileComplaint(userId: string, role: string, c: NewComplaint): Promise<ComplaintResult<{ id: string }>> {
+export async function fileComplaint(userId: string, who: RoleHolder, c: NewComplaint): Promise<ComplaintResult<{ id: string }>> {
   try {
     return await transaction(async (client) => {
       // Serialise one reporter's filings so the daily limit cannot be raced.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('complaints:' || $1::text))", [userId]);
-      const t = await resolveTarget(client, userId, role, c);
+      const t = await resolveTarget(client, userId, who, c);
       if (!t) return failure<{ id: string }>("not_found");
       const count = await client.query<{ n: number }>(
         "SELECT count(*)::int AS n FROM complaints WHERE reporter_user_id = $1 AND created_at > now() - interval '24 hours'",
@@ -159,7 +159,7 @@ export async function listComplaints(f: ComplaintFilters & { open: boolean }): P
   return { rows: rows.map(({ total: _t, ...r }) => (void _t, r)), total: rows[0]?.total ?? 0 };
 }
 
-export type Party = { id: string; name: string; role: string; status: string } | null;
+export type Party = ({ id: string; name: string; status: string } & RoleHolder) | null;
 export type ComplaintEvent = { from: ComplaintStatus | null; to: ComplaintStatus; actorName: string | null; reason: string; createdAt: Date };
 export type ComplaintCard = {
   id: string;
@@ -194,8 +194,10 @@ export async function getComplaintForStaff(staffId: string, id: string): Promise
               c.specialist_profile_id, c.request_id, c.message_id, c.reporter_user_id, c.reported_user_id,
               (SELECT m.deleted_at IS NOT NULL FROM request_messages m WHERE m.id = c.message_id) AS message_deleted,
               (SELECT sp.id FROM specialist_profiles sp WHERE sp.user_id = c.reported_user_id) AS reported_profile_id,
-              ru.display_name AS reporter_name, ru.role AS reporter_role, ru.status AS reporter_status,
-              tu.display_name AS reported_name, tu.role AS reported_role, tu.status AS reported_status
+              ru.display_name AS reporter_name, ru.account_kind AS reporter_kind, ru.status AS reporter_status,
+              ARRAY(SELECT x.role::text FROM user_roles x WHERE x.user_id = ru.id ORDER BY x.role) AS reporter_roles,
+              tu.display_name AS reported_name, tu.account_kind AS reported_kind, tu.status AS reported_status,
+              ARRAY(SELECT x.role::text FROM user_roles x WHERE x.user_id = tu.id ORDER BY x.role) AS reported_roles
          FROM complaints c
          LEFT JOIN users ru ON ru.id = c.reporter_user_id
          LEFT JOIN users tu ON tu.id = c.reported_user_id
@@ -215,8 +217,8 @@ export async function getComplaintForStaff(staffId: string, id: string): Promise
         WHERE e.complaint_id = $1 ORDER BY e.id`,
       [c.id],
     );
-    const party = (uid: string | null, name: string | null, role: string | null, status: string | null): Party =>
-      uid ? { id: uid, name: name ?? "", role: role ?? "", status: status ?? "" } : null;
+    const party = (uid: string | null, name: string | null, kind: RoleHolder["accountKind"] | null, roles: RoleHolder["roles"] | null, status: string | null): Party =>
+      uid ? { id: uid, name: name ?? "", accountKind: kind ?? "person", roles: roles ?? [], status: status ?? "" } : null;
     return {
       ok: true as const,
       value: {
@@ -234,8 +236,8 @@ export async function getComplaintForStaff(staffId: string, id: string): Promise
         requestId: c.request_id,
         messageId: c.message_id,
         messageDeleted: c.message_deleted,
-        reporter: party(c.reporter_user_id, c.reporter_name, c.reporter_role, c.reporter_status),
-        reported: party(c.reported_user_id, c.reported_name, c.reported_role, c.reported_status),
+        reporter: party(c.reporter_user_id, c.reporter_name, c.reporter_kind, c.reporter_roles, c.reporter_status),
+        reported: party(c.reported_user_id, c.reported_name, c.reported_kind, c.reported_roles, c.reported_status),
         events: ev.rows.map((e) => ({ from: e.from_status, to: e.to_status, actorName: e.actor_name, reason: e.reason, createdAt: e.created_at })),
       },
     };

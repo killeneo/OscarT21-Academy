@@ -27,10 +27,15 @@ export async function eraseAccount(actorId: string, targetId: string, reason: st
   const client = await db().connect();
   let documentIds: string[] = [];
   let attachmentIds: string[] = [];
+  let photoIds: string[] = [];
   let role = "";
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query<{ id: string; role: string; status: string }>("SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE", [targetId]);
+    const { rows } = await client.query<{ id: string; role: string; status: string }>(
+      // users.role is kept in step with the account kind and roles (ADR 0013); the audit record keeps its older shape.
+      "SELECT id, role::text AS role, status FROM users WHERE id = $1 FOR UPDATE",
+      [targetId],
+    );
     const target = rows[0];
     if (!target) {
       await client.query("ROLLBACK");
@@ -58,15 +63,21 @@ export async function eraseAccount(actorId: string, targetId: string, reason: st
         WHERE r.parent_user_id = $1 OR p.user_id = $1`,
       [target.id],
     );
+    const photos = await client.query<{ id: string }>(
+      `SELECT x.id FROM specialist_profiles p CROSS JOIN LATERAL unnest(ARRAY[p.photo_id, p.photo_pending_id]) AS x(id)
+        WHERE p.user_id = $1 AND x.id IS NOT NULL`,
+      [target.id],
+    );
     documentIds = docs.rows.map((r) => r.id);
     attachmentIds = atts.rows.map((r) => r.id);
+    photoIds = photos.rows.map((r) => r.id);
 
     // The profile is linked with SET NULL (it would stay public without an owner), so it is deleted explicitly.
     await client.query("DELETE FROM specialist_profiles WHERE user_id = $1", [target.id]);
     await client.query("DELETE FROM users WHERE id = $1", [target.id]);
     await client.query(
       "INSERT INTO audit_events (actor_user_id, action, target_user_id, details) VALUES ($1, 'user.erased', $2, $3)",
-      [actorId, target.id, JSON.stringify({ reason, role, files: documentIds.length + attachmentIds.length })],
+      [actorId, target.id, JSON.stringify({ reason, role, files: documentIds.length + attachmentIds.length + photoIds.length })],
     );
     await client.query("COMMIT");
   } catch (err) {
@@ -93,5 +104,6 @@ export async function eraseAccount(actorId: string, targetId: string, reason: st
   };
   await removeAll(documentStorage(), documentIds);
   await removeAll(documentStorage("chat"), attachmentIds);
-  return { ok: true, value: { role, files: documentIds.length + attachmentIds.length, filesNotRemoved } };
+  await removeAll(documentStorage("photos"), photoIds);
+  return { ok: true, value: { role, files: documentIds.length + attachmentIds.length + photoIds.length, filesNotRemoved } };
 }

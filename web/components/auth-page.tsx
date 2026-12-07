@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { isSelfRole, providerAvailability } from "@/lib/auth/config";
+import { providerAvailability } from "@/lib/auth/config";
 import { safeNextPath } from "@/lib/auth/http";
+import { decodeChoice } from "@/lib/auth/roles";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, type Locale } from "@/lib/i18n";
 import { AuthForm } from "./auth-form";
@@ -20,7 +21,8 @@ async function Body({ mode, lang, searchParams }: Props) {
   const query = await searchParams;
   const next = first(query.next);
   const error = first(query.error);
-  const roleParam = first(query.role);
+  // Preselection from a link: `roles` (new) or `role` (older links on the home page and in old letters).
+  const choice = decodeChoice(first(query.roles) ?? first(query.role));
   const m = getMessages(lang).auth;
 
   let signedIn = false;
@@ -37,12 +39,14 @@ async function Body({ mode, lang, searchParams }: Props) {
       mode={mode}
       lang={lang}
       m={m}
+      roleTexts={getMessages(lang).accountRoles}
+      detailGroups={getMessages(lang).badges.options.features}
       consent={getMessages(lang).consent}
       google={google}
       telegramBot={telegramBot}
       next={next ? safeNextPath(next, lang) : undefined}
       initialError={error && Object.hasOwn(m.errors, error) ? error : undefined}
-      initialRole={isSelfRole(roleParam) ? roleParam : undefined}
+      initialChoice={choice ?? undefined}
     />
   );
 }

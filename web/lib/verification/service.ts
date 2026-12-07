@@ -1,5 +1,6 @@
 // Qualification documents and moderation: database work. Server-only.
 // Every function decides access from the ids it is given by the route (taken from the session), never from input.
+import { isStaff, type RoleHolder } from "@/lib/auth/roles";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
@@ -57,6 +58,10 @@ type ProfileDbRow = {
   user_id: string | null;
   verification_status: VerificationStatus;
   display_name: string;
+  last_name: string;
+  birth_year: number | null;
+  gender: string | null;
+  contact_phone: string;
   category: string;
   education: string;
   workplace: string;
@@ -68,7 +73,7 @@ const toOwn = (r: ProfileDbRow): OwnProfile => ({
   education: r.education, workplace: r.workplace, qualification: r.qualification,
 });
 
-const PROFILE_COLS = "id, user_id, verification_status, display_name, category, education, workplace, qualification";
+const PROFILE_COLS = "id, user_id, verification_status, display_name, last_name, birth_year, gender, contact_phone, category, education, workplace, qualification";
 
 /** The specialist's own profile (by the session user), or null. */
 export async function ownProfile(userId: string): Promise<OwnProfile | null> {
@@ -174,6 +179,10 @@ async function checkReport(client: PoolClient, profile: ProfileDbRow): Promise<C
   );
   return runAutoCheck({
     displayName: profile.display_name,
+    lastName: profile.last_name,
+    birthYear: profile.birth_year,
+    gender: profile.gender,
+    contactPhone: profile.contact_phone,
     category: profile.category,
     education: profile.education,
     qualification: profile.qualification,
@@ -233,8 +242,7 @@ export async function latestReason(profileId: string, status: VerificationStatus
 
 export const REASON_MAX = 1000;
 
-export type Viewer = { id: string; role: string };
-const isStaff = (role: string) => role === "moderator" || role === "admin";
+export type Viewer = { id: string } & RoleHolder;
 
 /**
  * A document's file for the owner of the profile or a moderator / administrator; null for everyone else, exactly as
@@ -252,7 +260,7 @@ export async function readDocument(viewer: Viewer, documentId: string): Promise<
     [documentId],
   );
   const row = rows[0];
-  if (!row || !(row.ownerId === viewer.id || isStaff(viewer.role))) return null;
+  if (!row || !(row.ownerId === viewer.id || isStaff(viewer))) return null;
   const bytes = await storage.get(row.id);
   if (!bytes) return null;
   await logAccess(db(), row.id, row.profileId, viewer.id, "view");
@@ -303,7 +311,10 @@ export async function moderationQueue(status: QueueStatus, page: number): Promis
 export type HistoryRow = { id: string; actor: "system" | "specialist" | "staff"; fromStatus: VerificationStatus | null; toStatus: VerificationStatus; reason: string; createdAt: Date };
 
 export type ModerationCase = {
-  profile: OwnProfile & { city: string; experienceYears: number; headline: string; bio: string; ownerId: string | null; isDemo: boolean };
+  profile: OwnProfile & {
+    city: string; experienceYears: number; headline: string; bio: string; ownerId: string | null; isDemo: boolean;
+    skills: string; interests: string; birthYear: number | null; gender: string | null; hasPhoto: boolean; hasPendingPhoto: boolean;
+  };
   documents: DocumentRow[];
   report: CheckReport | null;
   history: HistoryRow[];
@@ -312,8 +323,13 @@ export type ModerationCase = {
 /** Everything a moderator needs to decide on one profile. No e-mail, phone or other contact data. */
 export async function moderationCase(profileId: string): Promise<ModerationCase | null> {
   if (!isUuid(profileId)) return null;
-  const { rows } = await db().query<ProfileDbRow & { city: string; experience_years: number; headline: string; bio: string; is_demo: boolean }>(
-    `SELECT ${PROFILE_COLS}, city, experience_years, headline, bio, is_demo FROM specialist_profiles WHERE id = $1`,
+  const { rows } = await db().query<ProfileDbRow & {
+    city: string; experience_years: number; headline: string; bio: string; is_demo: boolean; skills: string; interests: string;
+    birth_year: number | null; has_photo: boolean; has_pending_photo: boolean;
+  }>(
+    `SELECT ${PROFILE_COLS}, city, experience_years, headline, bio, is_demo, skills, interests, birth_year,
+            photo_id IS NOT NULL AS has_photo, photo_pending_id IS NOT NULL AS has_pending_photo
+       FROM specialist_profiles WHERE id = $1`,
     [profileId],
   );
   const r = rows[0];
@@ -329,6 +345,7 @@ export async function moderationCase(profileId: string): Promise<ModerationCase 
   return {
     profile: {
       ...toOwn(r), city: r.city, experienceYears: r.experience_years, headline: r.headline, bio: r.bio, ownerId: r.user_id, isDemo: r.is_demo,
+      skills: r.skills, interests: r.interests, birthYear: r.birth_year, gender: r.gender, hasPhoto: r.has_photo, hasPendingPhoto: r.has_pending_photo,
     },
     documents,
     report: withReport ? parseReport(withReport.details) : null,
@@ -348,7 +365,7 @@ export async function moderationCase(profileId: string): Promise<ModerationCase 
  * transition and the reason rule come from state.ts; publication follows the status (only `confirmed` is public).
  */
 export async function decide(actor: Viewer, profileId: string, action: ModerationAction, reason: string): Promise<Result<{ status: VerificationStatus; notices: Notice[] }>> {
-  if (!isStaff(actor.role)) return { ok: false, error: "not_found" };
+  if (!isStaff(actor)) return { ok: false, error: "not_found" };
   if (!isUuid(profileId)) return { ok: false, error: "not_found" };
   if (reasonRequired(action) && reason.trim() === "") return { ok: false, error: "reason_required" };
   return transaction(async (client) => {

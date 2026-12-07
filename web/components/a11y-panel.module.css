@@ -37,10 +37,17 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   box-shadow: 0 16px 40px rgba(15, 42, 92, 0.22);
+  overscroll-behavior: contain;
+}
+
+/* Keep the scrollbar inside the rounded corners instead of running over them. */
+.panel::-webkit-scrollbar-track {
+  margin-block: 16px;
 }
 
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -194,14 +201,17 @@
 
 /* Read aloud */
 .speechRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
+/* Grow from the label's own width, so "Read aloud" takes the room it needs and drops to its own row only when it must. */
 .speechBtn {
+  flex: 1 1 auto;
   min-height: 46px;
-  padding: 0 14px;
+  padding: 6px 14px;
+  line-height: 1.25;
   font: inherit;
   font-weight: 800;
   color: var(--white);
@@ -240,6 +250,12 @@
   margin-top: 8px;
   font-size: 0.88rem;
   font-weight: 700;
+}
+
+/* Stays in the accessibility tree as a live region, but takes no room while silent. */
+.speechStatus:empty {
+  min-height: 0;
+  margin-top: 0;
 }
 
 /* First-visit callout pointing at the settings button */

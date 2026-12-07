@@ -1,3 +1,4 @@
+import { isOrganization } from "@/lib/auth/roles";
 import { fail, ok, readJson } from "@/lib/auth/http";
 import { cabinetFailure, cabinetRequest, logFailure } from "@/lib/cabinet/route";
 import { saveOrganization } from "@/lib/cabinet/service";
@@ -10,7 +11,7 @@ import { isCity } from "@/lib/geo";
  */
 export async function POST(req: Request) {
   try {
-    const g = await cabinetRequest(req, ["organization"], "organization", 60);
+    const g = await cabinetRequest(req, isOrganization, "organization", 60);
     if (!g.ok) return g.response;
     if (g.user.email !== null && !g.user.emailVerified) return fail("email_unverified", 403);
     const input = parseOrganization(await readJson(req), isCity);

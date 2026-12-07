@@ -7,7 +7,7 @@ export async function GET() {
   try {
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
-    return ok({ user: { email: user.email, displayName: user.displayName, role: user.role } });
+    return ok({ user: { email: user.email, displayName: user.displayName, accountKind: user.accountKind, roles: user.roles } });
   } catch (err) {
     console.error("me failed:", err instanceof Error ? err.message : "unknown error");
     return fail("server_error", 500);

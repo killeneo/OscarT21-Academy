@@ -30,7 +30,7 @@ export async function SpecialistHome({ lang, user }: { lang: Locale; user: Sessi
       <a className="skip-link" href="#main">
         {m.common.skipToContent}
       </a>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="home" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="home" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

@@ -366,7 +366,8 @@ export function Faq({ m }: { m: Messages["faq"] }) {
 }
 
 export function Roles({ m, lang }: { m: Messages["roles"]; lang: string }) {
-  const roles = ["specialist", "parent", "individual", "organization"] as const;
+  // Preselection for the sign-up form (ADR 0013): a role list or "organization".
+  const roles = ["client", "parent", "specialist", "organization"] as const;
   return (
     <section id="roles" className={`${styles.section} ${styles.altBg} ${styles.rolesSection}`} aria-labelledby="roles-title">
       <div className={`${styles.wrap} ${styles.rolesLayout}`}>
@@ -388,7 +389,7 @@ export function Roles({ m, lang }: { m: Messages["roles"]; lang: string }) {
                 <p className={styles.roleDesc}>{r.text}</p>
                 <p className={styles.roleBenefits}>{r.points.join(" · ")}</p>
               </div>
-              <a href={`/${lang}/register?role=${roles[i]}`} className={styles.roleLink}>
+              <a href={`/${lang}/register?${new URLSearchParams({ roles: roles[i] })}`} className={styles.roleLink}>
                 {r.cta}
                 <ArrowIcon className={styles.roleLinkArrow} />
               </a>

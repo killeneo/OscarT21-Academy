@@ -39,7 +39,7 @@ async function Body({ lang, searchParams }: { lang: Locale; searchParams: Promis
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="notifications" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="notifications" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

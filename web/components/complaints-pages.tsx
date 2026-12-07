@@ -1,3 +1,5 @@
+import { accountLabel } from "./role-labels";
+import { isStaff, isAdmin } from "@/lib/auth/roles";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
@@ -19,7 +21,7 @@ const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace
 async function staffOnly(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
-  if (user.role !== "moderator" && user.role !== "admin") notFound();
+  if (!isStaff(user)) notFound();
   return user;
 }
 
@@ -51,7 +53,7 @@ function Pager({ t, page, total, href }: { t: Messages["admin"]; page: number; t
 function StaffFrame({ lang, user, m, title, children }: { lang: Locale; user: SessionUser; m: Messages; title: string; children: ReactNode }) {
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="moderation" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="moderation" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>
@@ -175,7 +177,7 @@ async function StaffCardBody({ lang, id }: { lang: Locale; id: Promise<string> }
   const result = await getComplaintForStaff(user.id, complaintId);
   if (!result.ok && result.error !== "forbidden") notFound();
   const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium", timeStyle: "short" });
-  const isAdmin = user.role === "admin";
+  const admin = isAdmin(user);
   const back = (
     <p className={v.section}>
       <a href={list} className={cabinet.linkAll}>
@@ -192,13 +194,12 @@ async function StaffCardBody({ lang, id }: { lang: Locale; id: Promise<string> }
     );
   }
   const c = result.value;
-  const roleName = (r: string) => (Object.hasOwn(m.admin.roles, r) ? m.admin.roles[r as keyof Messages["admin"]["roles"]] : r);
   const party = (p: typeof c.reporter, empty: string) =>
     p ? (
       <>
-        {p.name || "—"} ({roleName(p.role)}
+        {p.name || "—"} ({accountLabel(m.accountRoles, p)}
         {p.status === "suspended" ? `, ${m.admin.statuses.suspended}` : ""})
-        {isAdmin ? (
+        {admin ? (
           <>
             {" · "}
             <a href={`/${lang}/admin/users/${p.id}`} aria-label={`${t.openUserCard}: ${p.name || "—"}`}>
@@ -317,7 +318,7 @@ async function MyListBody({ lang, searchParams }: { lang: Locale; searchParams: 
 
   return (
     <>
-      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} role={user.role} m={m} current="notifications" />
+      <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="notifications" />
       <main id="main" className={cabinet.page}>
         <header className={cabinet.top}>
           <div>

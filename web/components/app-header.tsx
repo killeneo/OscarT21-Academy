@@ -1,3 +1,4 @@
+import { isAdmin, isClient, isOrganization, isProfessional, isStaff, type RoleHolder } from "@/lib/auth/roles";
 import type { Locale, Messages } from "@/lib/i18n";
 import { unreadCount } from "@/lib/notifications/service";
 import { LangSwitcher } from "./lang-switcher";
@@ -11,15 +12,18 @@ type Props = {
   displayName: string;
   /** Session user's id: only used to count their own unread notifications. */
   userId: string;
-  /** Session role: specialists also get "Documents", moderators and administrators "Moderation". */
-  role: string;
+  /** The session user's kind and roles (ADR 0013): sections follow every role the person has. */
+  account: RoleHolder;
   m: Messages;
   current: "search" | "organizations" | "organization" | "requests" | "verification" | "moderation" | "admin" | "notifications" | "account" | "settings" | "home" | "diary";
 };
 
 /** Header for the signed-in area: brand, section links, user name and log out. */
-export async function AppHeader({ lang, brand, displayName, userId, role, m, current }: Props) {
-  const staff = role === "moderator" || role === "admin";
+export async function AppHeader({ lang, brand, displayName, userId, account, m, current }: Props) {
+  const staff = isStaff(account);
+  const professional = isProfessional(account);
+  // Professionals' start page is their week; a professional who also looks for a specialist finds the catalog apart.
+  const showSearch = !professional || isClient(account);
   const unread = await unreadCount(userId).catch(() => 0);
   return (
     <header className={styles.appHeader}>
@@ -42,15 +46,16 @@ export async function AppHeader({ lang, brand, displayName, userId, role, m, cur
       </div>
       <div className={styles.appNavBar}>
         <nav aria-label={m.search.navLabel} className={styles.appNav}>
-          {role === "specialist" ? (
+          {professional ? (
             <a href={`/${lang}`} aria-current={current === "home" ? "page" : undefined}>
               {m.lessons.navHome}
             </a>
-          ) : (
-            <a href={`/${lang}`} aria-current={current === "search" ? "page" : undefined}>
+          ) : null}
+          {showSearch ? (
+            <a href={professional ? `/${lang}/specialists` : `/${lang}`} aria-current={current === "search" ? "page" : undefined}>
               {m.search.navSearch}
             </a>
-          )}
+          ) : null}
           <a href={`/${lang}/organizations`} aria-current={current === "organizations" ? "page" : undefined}>
             {m.organizations.nav}
           </a>
@@ -58,7 +63,7 @@ export async function AppHeader({ lang, brand, displayName, userId, role, m, cur
             <a href={`/${lang}/moderation`} aria-current={current === "moderation" ? "page" : undefined}>
               {m.moderation.nav}
             </a>
-          ) : role === "organization" ? (
+          ) : isOrganization(account) ? (
             <a href={`/${lang}/organization`} aria-current={current === "organization" ? "page" : undefined}>
               {m.organizations.myNav}
             </a>
@@ -67,12 +72,12 @@ export async function AppHeader({ lang, brand, displayName, userId, role, m, cur
               {m.requests.nav}
             </a>
           )}
-          {role === "admin" ? (
+          {isAdmin(account) ? (
             <a href={`/${lang}/admin/users`} aria-current={current === "admin" ? "page" : undefined}>
               {m.admin.nav}
             </a>
           ) : null}
-          {role === "specialist" ? (
+          {professional ? (
             <a href={`/${lang}/verification`} aria-current={current === "verification" ? "page" : undefined}>
               {m.verification.nav}
             </a>

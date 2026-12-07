@@ -37,12 +37,12 @@ test("user filters fall back to all for unknown values", () => {
 
 test("administrators cannot suspend themselves or other administrators, and only from the opposite status", () => {
   const actor = "a";
-  assert.equal(userActionAllowed("suspend", actor, { id: "a", role: "admin", status: "active" }), "forbidden");
-  assert.equal(userActionAllowed("suspend", actor, { id: "b", role: "admin", status: "active" }), "forbidden");
-  assert.equal(userActionAllowed("suspend", actor, { id: "b", role: "moderator", status: "active" }), "ok");
-  assert.equal(userActionAllowed("suspend", actor, { id: "b", role: "parent", status: "suspended" }), "invalid_transition");
-  assert.equal(userActionAllowed("reactivate", actor, { id: "b", role: "parent", status: "active" }), "invalid_transition");
-  assert.equal(userActionAllowed("reactivate", actor, { id: "b", role: "specialist", status: "suspended" }), "ok");
+  assert.equal(userActionAllowed("suspend", actor, { id: "a", accountKind: "admin", status: "active" }), "forbidden");
+  assert.equal(userActionAllowed("suspend", actor, { id: "b", accountKind: "admin", status: "active" }), "forbidden");
+  assert.equal(userActionAllowed("suspend", actor, { id: "b", accountKind: "moderator", status: "active" }), "ok");
+  assert.equal(userActionAllowed("suspend", actor, { id: "b", accountKind: "person", status: "suspended" }), "invalid_transition");
+  assert.equal(userActionAllowed("reactivate", actor, { id: "b", accountKind: "person", status: "active" }), "invalid_transition");
+  assert.equal(userActionAllowed("reactivate", actor, { id: "b", accountKind: "person", status: "suspended" }), "ok");
   assert.equal(isUserAction("suspend"), true);
   assert.equal(isUserAction("delete"), false);
 });

@@ -1,5 +1,6 @@
 // MVP cabinets: database work. Server-only. Every function takes the session user's id from the route and touches only
 // that user's rows (or public, approved rows).
+import { isStaff, type RoleHolder } from "@/lib/auth/roles";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/auth/db";
 import type { Notice } from "@/lib/notifications/kinds";
@@ -157,7 +158,7 @@ export type ChildRow = ChildInput & { id: string; availability: Availability };
 
 export async function listChildren(userId: string): Promise<ChildRow[]> {
   const { rows } = await db().query<ChildInput & { id: string; slots: unknown; tz: string }>(
-    `SELECT id, label, birth_year AS "birthYear", directions, needs, needs_other AS "needsOther", availability AS slots, availability_tz AS tz
+    `SELECT id, label, birth_year AS "birthYear", directions, needs, needs_other AS "needsOther", city, interests, education, availability AS slots, availability_tz AS tz
        FROM child_profiles WHERE parent_user_id = $1 ORDER BY created_at, id`,
     [userId],
   );
@@ -236,8 +237,9 @@ export async function createChild(userId: string, input: ChildInput): Promise<Re
     const n = await c.query<{ n: number }>("SELECT count(*)::int AS n FROM child_profiles WHERE parent_user_id = $1", [userId]);
     if (n.rows[0].n >= MAX_CHILDREN) return { ok: false, error: "limit" };
     const r = await c.query<{ id: string }>(
-      "INSERT INTO child_profiles (parent_user_id, label, birth_year, directions, needs, needs_other) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-      [userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther],
+      `INSERT INTO child_profiles (parent_user_id, label, birth_year, directions, needs, needs_other, city, interests, education)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther, input.city, input.interests, input.education],
     );
     return { ok: true, value: { id: r.rows[0].id } };
   });
@@ -246,8 +248,9 @@ export async function createChild(userId: string, input: ChildInput): Promise<Re
 export async function updateChild(userId: string, id: string, input: ChildInput): Promise<Result<null>> {
   if (!isUuid(id)) return { ok: false, error: "not_found" };
   const r = await db().query(
-    "UPDATE child_profiles SET label = $3, birth_year = $4, directions = $5, needs = $6, needs_other = $7, updated_at = now() WHERE id = $1 AND parent_user_id = $2",
-    [id, userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther],
+    `UPDATE child_profiles SET label = $3, birth_year = $4, directions = $5, needs = $6, needs_other = $7, city = $8, interests = $9,
+            education = $10, updated_at = now() WHERE id = $1 AND parent_user_id = $2`,
+    [id, userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther, input.city, input.interests, input.education],
   );
   return r.rowCount ? { ok: true, value: null } : { ok: false, error: "not_found" };
 }
@@ -262,7 +265,7 @@ export async function deleteChild(userId: string, id: string): Promise<Result<nu
 
 export type OrganizationRow = OrganizationInput & { id: string; status: OrgStatus; statusReason: string };
 const ORG_COLS = `id, name, org_type AS "orgType", city, description, address, phone, website, public_email AS "publicEmail",
-  services, programs, status, status_reason AS "statusReason"`;
+  services, programs, audiences, status, status_reason AS "statusReason"`;
 
 export async function ownOrganization(userId: string): Promise<OrganizationRow | null> {
   const { rows } = await db().query<OrganizationRow>(`SELECT ${ORG_COLS} FROM organizations WHERE owner_user_id = $1`, [userId]);
@@ -282,19 +285,19 @@ export async function saveOrganization(userId: string, input: OrganizationInput)
     const row = cur.rows[0];
     if (row && !canEditOrganization(row.status)) return { ok: false, error: "forbidden" };
     const status = row ? statusAfterEdit(row.status, row.name !== input.name || row.org_type !== input.orgType) : "draft";
-    const values = [userId, input.name, input.orgType, input.city, input.description, input.address, input.phone, input.website, input.publicEmail, input.services, input.programs, status];
+    const values = [userId, input.name, input.orgType, input.city, input.description, input.address, input.phone, input.website, input.publicEmail, input.services, input.programs, status, input.audiences];
     if (row) {
       await c.query(
         `UPDATE organizations SET name = $2, org_type = $3, city = $4, description = $5, address = $6, phone = $7, website = $8,
-                public_email = $9, services = $10, programs = $11, status = $12::organization_status,
+                public_email = $9, services = $10, programs = $11, status = $12::organization_status, audiences = $13,
                 submitted_at = CASE WHEN $12::organization_status = 'pending' AND status <> 'pending' THEN now() ELSE submitted_at END, updated_at = now()
           WHERE owner_user_id = $1`,
         values,
       );
     } else {
       await c.query(
-        `INSERT INTO organizations (owner_user_id, name, org_type, city, description, address, phone, website, public_email, services, programs, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::organization_status)`,
+        `INSERT INTO organizations (owner_user_id, name, org_type, city, description, address, phone, website, public_email, services, programs, status, audiences)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::organization_status, $13)`,
         values,
       );
     }
@@ -349,9 +352,9 @@ export async function searchOrganizations(f: OrgFilters): Promise<{ rows: OrgCar
 }
 
 /** A public organization page, or the owner's own preview. Staff see any (for moderation). */
-export async function getOrganization(id: string, viewer: { id: string; role: string }): Promise<(OrganizationRow & { isOwn: boolean }) | null> {
+export async function getOrganization(id: string, viewer: { id: string } & RoleHolder): Promise<(OrganizationRow & { isOwn: boolean }) | null> {
   if (!isUuid(id)) return null;
-  const staff = viewer.role === "moderator" || viewer.role === "admin";
+  const staff = isStaff(viewer);
   const { rows } = await db().query<OrganizationRow & { isOwn: boolean }>(
     `SELECT ${ORG_COLS}, owner_user_id = $2 AS "isOwn" FROM organizations o
       WHERE o.id = $1 AND (
@@ -374,8 +377,8 @@ export async function organizationQueue(status: OrgStatus, page: number): Promis
 }
 
 /** A moderator's decision on an organization; recorded in audit_events, the owner is notified. Nobody decides on their own. */
-export async function decideOrganization(actor: { id: string; role: string }, id: string, action: OrgAction, reason: string): Promise<Result<{ status: OrgStatus; notices: Notice[] }>> {
-  if (actor.role !== "moderator" && actor.role !== "admin") return { ok: false, error: "not_found" };
+export async function decideOrganization(actor: { id: string } & RoleHolder, id: string, action: OrgAction, reason: string): Promise<Result<{ status: OrgStatus; notices: Notice[] }>> {
+  if (!isStaff(actor)) return { ok: false, error: "not_found" };
   if (!isUuid(id)) return { ok: false, error: "not_found" };
   if (orgReasonRequired(action) && reason.trim() === "") return { ok: false, error: "reason_required" };
   return tx(async (c) => {

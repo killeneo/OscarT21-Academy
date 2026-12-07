@@ -18,7 +18,7 @@ test("a service needs a title, a format and a price; duration is optional", () =
 
 test("a child is only a label, a birth year for age 0..18 and known directions", () => {
   const isCat = (s) => s === "tutor" || s === "aba";
-  assert.deepEqual(parseChild({ label: " Elder ", birthYear: 2019, directions: ["tutor", "tutor", "aba"] }, isCat, 2026), { label: "Elder", birthYear: 2019, directions: ["tutor", "aba"], needs: [], needsOther: "" });
+  assert.deepEqual(parseChild({ label: " Elder ", birthYear: 2019, directions: ["tutor", "tutor", "aba"] }, isCat, 2026), { label: "Elder", birthYear: 2019, directions: ["tutor", "aba"], needs: [], needsOther: "", city: null, interests: "", education: "" });
   assert.equal(childAge(2019, 2026), 7);
   for (const bad of [{ birthYear: 2007, directions: [] }, { birthYear: 2027, directions: [] }, { birthYear: 2020, directions: ["unknown"] }, { birthYear: 2020, directions: "tutor" }, { label: "x".repeat(41), birthYear: 2020, directions: [] }, { birthYear: 2020, directions: Array(11).fill("tutor") }]) {
     assert.equal(parseChild(bad, isCat, 2026), null, JSON.stringify(bad).slice(0, 50));
@@ -27,9 +27,17 @@ test("a child is only a label, a birth year for age 0..18 and known directions",
   // Ticked notes: only the fixed list, deduplicated and in list order; free text and unknown slugs are refused.
   assert.deepEqual(parseChild({ birthYear: 2020, directions: [], needs: ["pace", "speech", "pace"] }, isCat, 2026).needs, ["speech", "pace"]);
   // "Other" needs a one-line note; without it (or without the tick) the note is dropped.
-  assert.deepEqual(parseChild({ birthYear: 2020, directions: [], needs: ["other", "pace"], needsOther: "  Loves  trains " }, isCat, 2026), { label: "", birthYear: 2020, directions: [], needs: ["pace", "other"], needsOther: "Loves trains" });
+  assert.deepEqual(parseChild({ birthYear: 2020, directions: [], needs: ["other", "pace"], needsOther: "  Loves  trains " }, isCat, 2026), { label: "", birthYear: 2020, directions: [], needs: ["pace", "other"], needsOther: "Loves trains", city: null, interests: "", education: "" });
   assert.deepEqual(parseChild({ birthYear: 2020, directions: [], needs: ["other"], needsOther: " " }, isCat, 2026).needs, []);
   assert.equal(parseChild({ birthYear: 2020, directions: [], needs: [], needsOther: "stale" }, isCat, 2026).needsOther, "");
+  // City, interests and education (2026-12-06): a known city only; short multi-line text.
+  const isCity = (v) => v === "tashkent";
+  const k = parseChild({ birthYear: 2020, directions: [], city: "tashkent", interests: " Lego\r\nmusic ", education: "Kindergarten" }, isCat, 2026, isCity);
+  assert.deepEqual([k.city, k.interests, k.education], ["tashkent", "Lego\nmusic", "Kindergarten"]);
+  for (const bad of [{ city: "atlantis" }, { city: 5 }, { interests: "x".repeat(501) }, { education: "a\u0000b" }, { interests: ["x"] }]) {
+    assert.equal(parseChild({ birthYear: 2020, directions: [], ...bad }, isCat, 2026, isCity), null, JSON.stringify(bad).slice(0, 40));
+  }
+  assert.equal(parseChild({ birthYear: 2020, directions: [], city: "tashkent" }, isCat, 2026), null, "no city list given: a city is refused");
   for (const bad of [{ needs: ["other"], needsOther: "x".repeat(201) }, { needs: ["other"], needsOther: 5 }, { needs: ["other"], needsOther: "a\u0000b" }]) assert.equal(parseChild({ birthYear: 2020, directions: [], ...bad }, isCat, 2026), null, JSON.stringify(bad).slice(0, 40));
   for (const bad of ["autism", ["autism"], ["pace", 5], "pace", [{}]]) assert.equal(parseChild({ birthYear: 2020, directions: [], needs: bad }, isCat, 2026), null, JSON.stringify(bad));
 });

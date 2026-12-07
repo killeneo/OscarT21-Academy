@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { isSelfRole } from "@/lib/auth/config";
+import { DEFAULT_CHOICE, decodeChoice } from "@/lib/auth/roles";
 import { getMessages, type Locale } from "@/lib/i18n";
 import { AuthShell } from "./auth-shell";
 import { SignupCompleteGate } from "./signup-complete-form";
@@ -7,11 +7,23 @@ import { SignupCompleteGate } from "./signup-complete-form";
 type Query = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** Request-time part: only the preselected role is read here; the token is read and checked in the browser. */
+/** Request-time part: only the preselected roles are read here; the token is read and checked in the browser. */
 async function Body({ lang, searchParams }: { lang: Locale; searchParams: Query }) {
-  const role = first((await searchParams).role);
+  const query = await searchParams;
+  const choice = decodeChoice(first(query.roles) ?? first(query.role)) ?? DEFAULT_CHOICE;
   const m = getMessages(lang);
-  return <SignupCompleteGate lang={lang} m={m.auth} s={m.signup} r={m.recovery} consent={m.consent} initialRole={isSelfRole(role) ? role : "parent"} />;
+  return (
+    <SignupCompleteGate
+      lang={lang}
+      m={m.auth}
+      roleTexts={m.accountRoles}
+      detailGroups={m.badges.options.features}
+      s={m.signup}
+      r={m.recovery}
+      consent={m.consent}
+      initialChoice={choice}
+    />
+  );
 }
 
 export function SignupCompletePage({ lang, searchParams }: { lang: Locale; searchParams: Query }) {

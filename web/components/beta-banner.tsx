@@ -6,11 +6,11 @@ import styles from "./beta-banner.module.css";
 export const BETA_BANNER_KEY = "betaBannerClosed:v1";
 
 type Props = {
-  m: { badge: string; text: string; note: string; close: string; label: string };
+  m: { badge: string; close: string; label: string };
 };
 
 /**
- * Dismissible "site is in beta" notice above every page. Closing is remembered in localStorage only (no personal data);
+ * Dismissible "beta" badge above every page. Closing is remembered in localStorage only (no personal data);
  * the pre-paint script in the root layout sets html[data-beta-banner="closed"] so a closed banner never flashes.
  */
 export function BetaBanner({ m }: Props) {
@@ -29,7 +29,7 @@ export function BetaBanner({ m }: Props) {
   return (
     <section className={styles.banner} aria-label={m.label}>
       <div className={styles.inner}>
-        <span className={styles.badge} aria-hidden="true">
+        <span className={styles.badge}>
           <svg viewBox="0 0 24 24" width="14" height="14" focusable="false">
             <path
               fill="currentColor"
@@ -38,9 +38,6 @@ export function BetaBanner({ m }: Props) {
           </svg>
           {m.badge}
         </span>
-        <p className={styles.text}>
-          <strong>{m.text}</strong> <span className={styles.note}>{m.note}</span>
-        </p>
       </div>
       <button type="button" className={styles.close} onClick={close} aria-label={m.close} title={m.close}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">

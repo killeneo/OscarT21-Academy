@@ -1,3 +1,4 @@
+import { isParent } from "@/lib/auth/roles";
 import { fail, ok, readJson } from "@/lib/auth/http";
 import { checkAvailability } from "@/lib/cabinet/availability";
 import { cabinetFailure, cabinetRead, cabinetRequest, logFailure } from "@/lib/cabinet/route";
@@ -7,7 +8,7 @@ import { getChildAvailability, setChildAvailability } from "@/lib/cabinet/servic
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/children/[id]/availability">) {
   try {
-    const g = await cabinetRead(["parent"], "children");
+    const g = await cabinetRead(isParent, "children");
     if (!g.ok) return g.response;
     const r = await getChildAvailability(g.user.id, (await ctx.params).id);
     return r.ok ? ok({ availability: r.value }) : cabinetFailure(r.error);
@@ -19,7 +20,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/children/[id]/a
 /** Replaces the whole schedule: `{ timezone, slots: [{ day: 1..7, start: "HH:MM", end: "HH:MM" }] }`. */
 export async function POST(req: Request, ctx: RouteContext<"/api/children/[id]/availability">) {
   try {
-    const g = await cabinetRequest(req, ["parent"], "children");
+    const g = await cabinetRequest(req, isParent, "children");
     if (!g.ok) return g.response;
     const checked = checkAvailability(await readJson(req));
     if (!checked.ok) return fail("invalid_input", 400, { issue: checked.issue });
@@ -33,7 +34,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/children/[id]/a
 /** Clears the schedule (the time zone is kept). */
 export async function DELETE(req: Request, ctx: RouteContext<"/api/children/[id]/availability">) {
   try {
-    const g = await cabinetRequest(req, ["parent"], "children");
+    const g = await cabinetRequest(req, isParent, "children");
     if (!g.ok) return g.response;
     const r = await setChildAvailability(g.user.id, (await ctx.params).id, null);
     return r.ok ? ok() : cabinetFailure(r.error);
