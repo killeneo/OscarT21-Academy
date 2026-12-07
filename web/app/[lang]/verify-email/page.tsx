@@ -10,8 +10,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/verify-ema
   return { title: `${m["recovery"]["verifyTitle"]} — ${m.common.brand}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
-export default async function Page({ params, searchParams }: PageProps<"/[lang]/verify-email">) {
+export default async function Page({ params }: PageProps<"/[lang]/verify-email">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
-  return <TokenPage lang={lang} searchParams={searchParams} kind="verify" />;
+  return <TokenPage lang={lang} kind="verify" />;
 }

@@ -1,4 +1,4 @@
-import { siteUrl } from "@/lib/site";
+import { siteUrl, siteUrlProblem } from "@/lib/site";
 import { getMessages, type Locale } from "@/lib/i18n";
 import type { NotificationKind } from "@/lib/notifications/kinds";
 import { consoleMailAllowed } from "./mail-policy";
@@ -15,6 +15,11 @@ import { smtpConfig } from "./smtp-message";
  * Never logs the message, the recipient or the provider's reply text: they contain account links and addresses.
  */
 export async function sendMail(to: string, subject: string, text: string): Promise<boolean> {
+  const siteProblem = siteUrlProblem();
+  if (siteProblem) {
+    console.error(`mail not sent: ${siteProblem}`);
+    return false;
+  }
   const forceConsole = process.env.MAIL_TRANSPORT === "console";
   let smtp = null;
   if (!forceConsole) {
@@ -111,12 +116,12 @@ const TEXT = {
 
 export function sendVerificationEmail(to: string, lang: Locale, token: string) {
   const t = TEXT[lang];
-  return sendMail(to, t.verifySubject, t.verifyBody(`${siteUrl}/${lang}/verify-email?token=${encodeURIComponent(token)}`));
+  return sendMail(to, t.verifySubject, t.verifyBody(`${siteUrl}/${lang}/verify-email#token=${encodeURIComponent(token)}`));
 }
 
 export function sendPasswordResetEmail(to: string, lang: Locale, token: string) {
   const t = TEXT[lang];
-  return sendMail(to, t.resetSubject, t.resetBody(`${siteUrl}/${lang}/reset-password?token=${encodeURIComponent(token)}`));
+  return sendMail(to, t.resetSubject, t.resetBody(`${siteUrl}/${lang}/reset-password#token=${encodeURIComponent(token)}`));
 }
 
 /**
@@ -125,8 +130,10 @@ export function sendPasswordResetEmail(to: string, lang: Locale, token: string) 
  */
 export function sendSignupEmail(to: string, lang: Locale, token: string, roles: string) {
   const t = TEXT[lang];
-  const query = new URLSearchParams({ token, roles }).toString();
-  return sendMail(to, t.signupSubject, t.signupBody(`${siteUrl}/${lang}/register/complete?${query}`));
+  // The token goes in the fragment: browsers never send it to the server, so it stays out of access logs (R-04).
+  const query = new URLSearchParams({ roles }).toString();
+  const fragment = new URLSearchParams({ token }).toString();
+  return sendMail(to, t.signupSubject, t.signupBody(`${siteUrl}/${lang}/register/complete?${query}#${fragment}`));
 }
 
 /** Google sign-in was just attached to an account that has a password. */

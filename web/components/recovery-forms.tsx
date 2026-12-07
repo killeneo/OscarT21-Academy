@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { Messages } from "@/lib/i18n";
+import { forgetLinkToken, useLinkToken, type LinkTokenKind } from "./link-token";
 import styles from "./auth.module.css";
 
 type Props = { lang: string; m: Messages["auth"]; r: Messages["recovery"] };
@@ -16,17 +17,39 @@ export async function postJson(url: string, payload: Record<string, unknown>) {
   }
 }
 
-/**
- * The single-use token arrives in the e-mailed link (?token=…). Once the page has it, drop it from the address bar
- * so it does not stay in browser history, synced history or screenshots. The form keeps it in memory.
- */
-export function useStripTokenFromUrl() {
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("token")) return;
-    url.searchParams.delete("token");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, []);
+/** A used-up or broken link: forget it in this tab, so the next visit does not reuse it. */
+export function settleLinkToken(kind: LinkTokenKind, result: { ok: true } | { ok: false; code: string }) {
+  if (result.ok || result.code === "invalid_token") forgetLinkToken(kind);
+}
+
+/** Shown when the page was opened without a usable link. */
+export function InvalidLink({ text, href, linkText }: { text: string; href: string; linkText: string }) {
+  return (
+    <>
+      <p className={styles.alert} role="alert">
+        {text}
+      </p>
+      <p className={styles.switch}>
+        <a href={href}>{linkText}</a>
+      </p>
+    </>
+  );
+}
+
+/** Password reset page: the token comes from the mailed link (see link-token.ts). */
+export function ResetGate({ lang, m, r }: Props) {
+  const token = useLinkToken("reset");
+  if (token === undefined) return null;
+  if (token === null) return <InvalidLink text={r.invalidText} href={`/${lang}/forgot-password`} linkText={r.backToLogin} />;
+  return <ResetForm lang={lang} m={m} r={r} token={token} />;
+}
+
+/** E-mail confirmation page: the token comes from the mailed link and is kept in this tab while the visitor signs in. */
+export function VerifyGate({ lang, m, r, signedIn }: Props & { signedIn: boolean }) {
+  const token = useLinkToken("verify");
+  if (token === undefined) return null;
+  if (token === null) return <InvalidLink text={r.invalidText} href={`/${lang}/login`} linkText={r.backToLogin} />;
+  return <VerifyConfirm lang={lang} m={m} r={r} token={token} signedIn={signedIn} />;
 }
 
 export function ErrorBox({ m, code, id }: { m: Messages["auth"]; code: string | null; id?: string }) {
@@ -100,7 +123,6 @@ export function ResetForm({ lang, m, r, token }: Props & { token: string }) {
   const [done, setDone] = useState(false);
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useStripTokenFromUrl();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -108,6 +130,7 @@ export function ResetForm({ lang, m, r, token }: Props & { token: string }) {
     setPending(true);
     setError(null);
     const res = await postJson("/api/auth/password/reset", { token, password });
+    settleLinkToken("reset", res);
     setPending(false);
     if (res.ok) setDone(true);
     else setError(res.code);
@@ -172,13 +195,14 @@ export function VerifyConfirm({ lang, m, r, token, signedIn }: Props & { token: 
   const [done, setDone] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(!signedIn);
   const [error, setError] = useState<string | null>(null);
-  useStripTokenFromUrl();
-  const loginHref = `/${lang}/login?${new URLSearchParams({ next: `/${lang}/verify-email?${new URLSearchParams({ token })}` })}`;
+  // The token stays in this tab's storage while the visitor signs in, so it is not put into the login URL.
+  const loginHref = `/${lang}/login?${new URLSearchParams({ next: `/${lang}/verify-email` })}`;
 
   async function confirm() {
     setPending(true);
     setError(null);
     const res = await postJson("/api/auth/verify/confirm", { token });
+    settleLinkToken("verify", res);
     setPending(false);
     if (res.ok) setDone(true);
     else if (res.code === "unauthorized") setNeedsLogin(true);

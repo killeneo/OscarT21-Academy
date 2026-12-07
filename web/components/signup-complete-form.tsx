@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { SignupChoice } from "@/lib/auth/roles";
 import type { Messages } from "@/lib/i18n";
-import { ErrorBox, postJson, useStripTokenFromUrl } from "./recovery-forms";
+import { useLinkToken } from "./link-token";
+import { ErrorBox, InvalidLink, postJson, settleLinkToken } from "./recovery-forms";
 import { RolePicker, choiceComplete, choicePayload, focusFeaturesConsent, focusFirstRole, offeredChoice } from "./role-picker";
 import { featuresNeedConsent, savePendingDetails, usePendingDetails, type SignupDetails } from "./signup-details";
 import styles from "./auth.module.css";
@@ -20,6 +21,49 @@ type Props = {
   email: string;
   initialChoice: SignupChoice;
 };
+
+type GateProps = Omit<Props, "token" | "email"> & { r: Messages["recovery"] };
+
+/** Reads the token from the mailed link, asks the server which address it belongs to, then shows the form. */
+export function SignupCompleteGate({ r, ...props }: GateProps) {
+  const token = useLinkToken("signup");
+  const [peek, setPeek] = useState<{ token: string; email: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    void (async () => {
+      let email: string | null = null;
+      try {
+        const res = await fetch("/api/auth/register/peek", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; email?: string } | null;
+        email = res.ok && data?.ok && typeof data.email === "string" ? data.email : null;
+      } catch {
+        email = null;
+      }
+      if (live) setPeek({ token, email });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [token]);
+
+  if (token === undefined || (token && peek?.token !== token)) {
+    return (
+      <p className={styles.hint} role="status">
+        {props.m.submitting}
+      </p>
+    );
+  }
+  if (!token || !peek?.email) {
+    return <InvalidLink text={r.invalidText} href={`/${props.lang}/register`} linkText={props.s.restart} />;
+  }
+  return <SignupCompleteForm {...props} token={token} email={peek.email} />;
+}
 
 /**
  * Sign-up, step 2 (opened from the mailed link): the address owner chooses the account kind and roles, name and
@@ -40,7 +84,6 @@ export function SignupCompleteForm({ lang, m, roleTexts, detailGroups, s, consen
   const [consentChecked, setConsentChecked] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useStripTokenFromUrl();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,6 +114,7 @@ export function SignupCompleteForm({ lang, m, roleTexts, detailGroups, s, consen
       consent: true,
       lang,
     });
+    settleLinkToken("signup", res);
     if (res.ok) {
       savePendingDetails(choice, details);
       router.replace(`/${lang}/onboarding`);

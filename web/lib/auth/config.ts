@@ -1,4 +1,4 @@
-import { siteUrl } from "@/lib/site";
+import { siteUrl, siteUrlProblem } from "@/lib/site";
 
 /** Version of the personal-data consent text the user agreed to (bump when the policy changes). */
 export const CONSENT_VERSION = "2026-11-draft";
@@ -28,7 +28,7 @@ export const DEVICE_TTL_SECONDS = 60 * 60 * 24 * 180;
 export function googleConfig() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!clientId || !clientSecret) return null;
+  if (!clientId || !clientSecret || siteUrlProblem()) return null;
   return { clientId, clientSecret, redirectUri: `${siteUrl}/api/auth/google/callback` };
 }
 
@@ -37,7 +37,7 @@ export function telegramConfig() {
   const botUsername = process.env.TELEGRAM_BOT_USERNAME;
   // The bot id is the number before ":" in the token; it is public (Telegram's sign-in page shows it in its URL).
   const botId = botToken?.split(":")[0] ?? "";
-  if (!botToken || !botUsername || !/^\d{1,20}$/.test(botId)) return null;
+  if (!botToken || !botUsername || !/^\d{1,20}$/.test(botId) || siteUrlProblem()) return null;
   return { botToken, botUsername, botId };
 }
 
