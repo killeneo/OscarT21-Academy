@@ -256,10 +256,15 @@ export function ClearHistoryButton({ m }: { m: PM }) {
 
 // ---------- Parent: children ----------
 
-export type ChildValue = { id: string; label: string; birthYear: number; directions: string[]; needs: string[]; needsOther: string; availability: Availability };
+export type ChildValue = {
+  id: string; label: string; birthYear: number; directions: string[]; needs: string[]; needsOther: string; availability: Availability;
+  city: string | null; interests: string; education: string;
+};
 type Cat = { slug: string; name: string };
+/** City names for the child's city select. */
+export type Geo = { cities: Record<string, string>; countries: Record<string, string> };
 
-function ChildFields({ m, initial, categories, years }: { m: PM["children"]; initial?: ChildValue; categories: Cat[]; years: number[] }) {
+function ChildFields({ m, initial, categories, years, geo }: { m: PM["children"]; initial?: ChildValue; categories: Cat[]; years: number[]; geo: Geo }) {
   const uid = useId();
   // "Other" reveals a text field. A form reset (after adding a child) closes it again.
   const [otherOn, setOtherOn] = useState(initial?.needs.includes("other") ?? false);
@@ -274,7 +279,7 @@ function ChildFields({ m, initial, categories, years }: { m: PM["children"]; ini
     <>
       <div className={v.field}>
         <label htmlFor={`${uid}-l`}>{m.label}</label>
-        <input id={`${uid}-l`} name="label" className={v.input} defaultValue={initial?.label} maxLength={40} aria-describedby={`${uid}-lh`} autoComplete="off" />
+        <input id={`${uid}-l`} name="label" className={v.input} defaultValue={initial?.label} maxLength={40} aria-describedby={`${uid}-lh`} autoComplete="off" required />
         <p id={`${uid}-lh`} className={v.hint}>
           {m.labelHint}
         </p>
@@ -291,6 +296,29 @@ function ChildFields({ m, initial, categories, years }: { m: PM["children"]; ini
             </option>
           ))}
         </select>
+      </div>
+      <div className={v.field}>
+        <label htmlFor={`${uid}-c`}>{m.city}</label>
+        <select id={`${uid}-c`} name="city" className={v.input} defaultValue={initial?.city ?? ""} required>
+          <option value="" disabled>
+            {m.selectCity}
+          </option>
+          <CityOptions cities={geo.cities} countries={geo.countries} />
+        </select>
+      </div>
+      <div className={v.field}>
+        <label htmlFor={`${uid}-i`}>{m.interests}</label>
+        <textarea id={`${uid}-i`} name="interests" className={v.input} style={{ minHeight: 88 }} defaultValue={initial?.interests} maxLength={500} required aria-describedby={`${uid}-ih`} />
+        <p id={`${uid}-ih`} className={v.hint}>
+          {m.interestsHint}
+        </p>
+      </div>
+      <div className={v.field}>
+        <label htmlFor={`${uid}-e`}>{m.education}</label>
+        <textarea id={`${uid}-e`} name="education" className={v.input} style={{ minHeight: 88 }} defaultValue={initial?.education} maxLength={500} required aria-describedby={`${uid}-eh`} />
+        <p id={`${uid}-eh`} className={v.hint}>
+          {m.educationHint}
+        </p>
       </div>
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend style={{ fontWeight: 700, marginBottom: 8 }}>{m.directions}</legend>
@@ -349,10 +377,14 @@ function ChildFields({ m, initial, categories, years }: { m: PM["children"]; ini
 
 function childBody(form: HTMLFormElement) {
   const f = new FormData(form);
-  return { label: String(f.get("label") ?? ""), birthYear: Number(f.get("birthYear") ?? 0), directions: f.getAll("directions").map(String), needs: f.getAll("needs").map(String), needsOther: String(f.get("needsOther") ?? "") };
+  return {
+    label: String(f.get("label") ?? ""), birthYear: Number(f.get("birthYear") ?? 0), directions: f.getAll("directions").map(String),
+    needs: f.getAll("needs").map(String), needsOther: String(f.get("needsOther") ?? ""), city: String(f.get("city") ?? ""),
+    interests: String(f.get("interests") ?? ""), education: String(f.get("education") ?? ""),
+  };
 }
 
-function ChildItem({ m, am, child, categories, years, currentYear, errors, scheduleHref }: { m: PM["children"]; am: PM["availability"]; child: ChildValue; categories: Cat[]; years: number[]; currentYear: number; errors: Errors; scheduleHref: string }) {
+function ChildItem({ m, am, child, categories, years, currentYear, errors, scheduleHref, geo }: { m: PM["children"]; am: PM["availability"]; child: ChildValue; categories: Cat[]; years: number[]; currentYear: number; errors: Errors; scheduleHref: string; geo: Geo }) {
   const [editing, setEditing] = useState(false);
   const a = useAction();
   const title = child.label || m.untitled;
@@ -368,7 +400,7 @@ function ChildItem({ m, am, child, categories, years, currentYear, errors, sched
           }}
         >
           <Feedback error={a.error} done={null} errors={errors} />
-          <ChildFields m={m} initial={child} categories={categories} years={years} />
+          <ChildFields m={m} initial={child} categories={categories} years={years} geo={geo} />
           <div className={styles.buttons}>
             <button type="submit" className={styles.primary} disabled={a.pending}>
               {m.save}
@@ -385,8 +417,12 @@ function ChildItem({ m, am, child, categories, years, currentYear, errors, sched
     <li className={styles.item}>
       <div className={styles.head}>
         <p className={styles.who}>{title}</p>
-        <p className={styles.status}>{fill(m.age, { n: Math.max(0, currentYear - child.birthYear) })}</p>
+        <p className={styles.status}>
+          {fill(m.age, { n: Math.max(0, currentYear - child.birthYear) })}
+          {child.city ? `, ${geo.cities[child.city] ?? child.city}` : null}
+        </p>
       </div>
+      {!child.city || !child.interests || !child.education ? <p className={v.hint} style={{ marginTop: 6 }}>{m.incomplete}</p> : null}
       {names ? <p className={v.hint} style={{ marginTop: 6 }}>{names}</p> : null}
       {child.needs.length > 0 ? (
         <p className={v.hint} style={{ marginTop: 6 }}>
@@ -421,7 +457,7 @@ function ChildItem({ m, am, child, categories, years, currentYear, errors, sched
   );
 }
 
-export function ChildrenEditor({ m, items, categories, currentYear, max, scheduleHref }: { m: PM; items: ChildValue[]; categories: Cat[]; currentYear: number; max: number; scheduleHref: string }) {
+export function ChildrenEditor({ m, items, categories, currentYear, max, scheduleHref, geo }: { m: PM; items: ChildValue[]; categories: Cat[]; currentYear: number; max: number; scheduleHref: string; geo: Geo }) {
   const a = useAction();
   const c = m.children;
   const years = Array.from({ length: 19 }, (_, i) => currentYear - i);
@@ -430,7 +466,7 @@ export function ChildrenEditor({ m, items, categories, currentYear, max, schedul
       {items.length === 0 ? <p className={v.intro}>{c.empty}</p> : null}
       <ul className={styles.list} style={{ marginTop: 0 }}>
         {items.map((child) => (
-          <ChildItem key={child.id} m={c} am={m.availability} child={child} categories={categories} years={years} currentYear={currentYear} errors={m.errors} scheduleHref={scheduleHref} />
+          <ChildItem key={child.id} m={c} am={m.availability} child={child} categories={categories} years={years} currentYear={currentYear} errors={m.errors} scheduleHref={scheduleHref} geo={geo} />
         ))}
       </ul>
       {items.length < max ? (
@@ -444,7 +480,7 @@ export function ChildrenEditor({ m, items, categories, currentYear, max, schedul
         >
           <h3 className={v.docName}>{c.addTitle}</h3>
           <Feedback error={a.error} done={a.done} errors={m.errors} />
-          <ChildFields m={c} categories={categories} years={years} />
+          <ChildFields m={c} categories={categories} years={years} geo={geo} />
           <div className={styles.buttons}>
             <button type="submit" className={styles.primary} disabled={a.pending}>
               {c.add}

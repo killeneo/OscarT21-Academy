@@ -72,3 +72,25 @@ profiles, and the catalogs are not in the sitemap.
 ## Rollback
 
 Migration `0014` is additive and lists its rollback in the header.
+
+## Parent questionnaire (2026-12-06, migration `0036`)
+
+- `parent_profiles` (one row per parent account, own rows only through `/api/profile/onboarding`): first and last name
+  (also written to `users.display_name`), district (free text; the city stays in `users.city`), contact phone and
+  e-mail with a "show" switch each, the relation to the child (`mother`, `father`, `guardian`, `trustee`, `legal_rep`,
+  `other_rep`), family goals (fixed list, at least one) and opportunities (fixed list, optional: "none" is a valid
+  answer). The preferred language is the interface language (`users.locale`). Saving needs at least one child.
+- `child_profiles` gains the child's city, interests and abilities, and education / current occupation (short free
+  text; the form asks for no surname, diagnosis or contacts). The name field is now "name or nickname".
+- No photo upload for parents (photo upload is switched off for now); the drawn figure follows the relation (mother,
+  father, neutral otherwise).
+- **Passing a child's card with a request** (decided by the product owner, built 2026-12-06, migration `0037`): in the
+  request form a parent picks one of their own children and ticks a separate consent ("pass the card"); without the
+  tick nothing about the child is sent, and the server refuses a child id without it (`consent_required`) or one that
+  is not the sender's own (`invalid_input`). `service_requests.child_id` and `child_shared_at` (when the consent was
+  given) record it. The addressed specialist then sees, on the request page only, the child's current name or
+  nickname, age, city, interests, education and "important to know" notes, and the parent's relation to the child
+  with only the contacts the parent switched on in their questionnaire. Both disappear once the request is declined or
+  cancelled, and deleting the child ends the sharing. Nothing is copied into the request; other specialists, other
+  parents and anyone else see none of it. The parent sees which child's card went with the request. The legal review
+  noted above (child and disability-related data, guardian consent wording) is still required before launch.

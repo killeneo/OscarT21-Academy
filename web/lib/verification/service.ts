@@ -58,6 +58,10 @@ type ProfileDbRow = {
   user_id: string | null;
   verification_status: VerificationStatus;
   display_name: string;
+  last_name: string;
+  birth_year: number | null;
+  gender: string | null;
+  contact_phone: string;
   category: string;
   education: string;
   workplace: string;
@@ -69,7 +73,7 @@ const toOwn = (r: ProfileDbRow): OwnProfile => ({
   education: r.education, workplace: r.workplace, qualification: r.qualification,
 });
 
-const PROFILE_COLS = "id, user_id, verification_status, display_name, category, education, workplace, qualification";
+const PROFILE_COLS = "id, user_id, verification_status, display_name, last_name, birth_year, gender, contact_phone, category, education, workplace, qualification";
 
 /** The specialist's own profile (by the session user), or null. */
 export async function ownProfile(userId: string): Promise<OwnProfile | null> {
@@ -175,6 +179,10 @@ async function checkReport(client: PoolClient, profile: ProfileDbRow): Promise<C
   );
   return runAutoCheck({
     displayName: profile.display_name,
+    lastName: profile.last_name,
+    birthYear: profile.birth_year,
+    gender: profile.gender,
+    contactPhone: profile.contact_phone,
     category: profile.category,
     education: profile.education,
     qualification: profile.qualification,
@@ -303,7 +311,10 @@ export async function moderationQueue(status: QueueStatus, page: number): Promis
 export type HistoryRow = { id: string; actor: "system" | "specialist" | "staff"; fromStatus: VerificationStatus | null; toStatus: VerificationStatus; reason: string; createdAt: Date };
 
 export type ModerationCase = {
-  profile: OwnProfile & { city: string; experienceYears: number; headline: string; bio: string; ownerId: string | null; isDemo: boolean };
+  profile: OwnProfile & {
+    city: string; experienceYears: number; headline: string; bio: string; ownerId: string | null; isDemo: boolean;
+    skills: string; interests: string; birthYear: number | null; gender: string | null; hasPhoto: boolean; hasPendingPhoto: boolean;
+  };
   documents: DocumentRow[];
   report: CheckReport | null;
   history: HistoryRow[];
@@ -312,8 +323,13 @@ export type ModerationCase = {
 /** Everything a moderator needs to decide on one profile. No e-mail, phone or other contact data. */
 export async function moderationCase(profileId: string): Promise<ModerationCase | null> {
   if (!isUuid(profileId)) return null;
-  const { rows } = await db().query<ProfileDbRow & { city: string; experience_years: number; headline: string; bio: string; is_demo: boolean }>(
-    `SELECT ${PROFILE_COLS}, city, experience_years, headline, bio, is_demo FROM specialist_profiles WHERE id = $1`,
+  const { rows } = await db().query<ProfileDbRow & {
+    city: string; experience_years: number; headline: string; bio: string; is_demo: boolean; skills: string; interests: string;
+    birth_year: number | null; has_photo: boolean; has_pending_photo: boolean;
+  }>(
+    `SELECT ${PROFILE_COLS}, city, experience_years, headline, bio, is_demo, skills, interests, birth_year,
+            photo_id IS NOT NULL AS has_photo, photo_pending_id IS NOT NULL AS has_pending_photo
+       FROM specialist_profiles WHERE id = $1`,
     [profileId],
   );
   const r = rows[0];
@@ -329,6 +345,7 @@ export async function moderationCase(profileId: string): Promise<ModerationCase 
   return {
     profile: {
       ...toOwn(r), city: r.city, experienceYears: r.experience_years, headline: r.headline, bio: r.bio, ownerId: r.user_id, isDemo: r.is_demo,
+      skills: r.skills, interests: r.interests, birthYear: r.birth_year, gender: r.gender, hasPhoto: r.has_photo, hasPendingPhoto: r.has_pending_photo,
     },
     documents,
     report: withReport ? parseReport(withReport.details) : null,

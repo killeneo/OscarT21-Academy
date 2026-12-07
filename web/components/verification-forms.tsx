@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useContext, useId, useRef, useState } from "react";
 import type { Messages } from "@/lib/i18n";
 import { postJson } from "./recovery-forms";
 import styles from "./requests.module.css";
 import v from "./verification.module.css";
+import { UploadPrepareContext } from "./upload-prepare";
 
 type M = Messages["verification"];
 
@@ -16,18 +17,21 @@ function errorText(m: M, code: string | null): string | null {
 
 const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 
-/** Uploads one file as the raw request body; the kind and the name travel in headers, never in the URL. */
+/**
+ * Uploads one file as the raw request body; the kind and the name travel in headers, never in the URL. A group, not a
+ * form of its own, so it can also sit inside the specialist questionnaire.
+ */
 export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) {
   const router = useRouter();
   const uid = useId();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [kind, setKind] = useState("diploma");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const prepare = useContext(UploadPrepareContext);
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
+  async function upload() {
     const file = fileRef.current?.files?.[0];
     setDone(false);
     if (!file) {
@@ -42,18 +46,20 @@ export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) 
     setPending(true);
     setError(null);
     try {
+      // In a questionnaire not saved yet: save it as a draft first; it shows its own error when it cannot.
+      if (prepare && !(await prepare())) return;
       const res = await fetch("/api/verification/documents", {
         method: "POST",
         headers: {
           "Content-Type": "application/octet-stream",
-          "X-Document-Kind": String(new FormData(form).get("kind") ?? ""),
+          "X-Document-Kind": kind,
           "X-File-Name": encodeURIComponent(file.name),
         },
         body: file,
       });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code?: string } } | null;
       if (res.ok && data?.ok) {
-        form.reset();
+        if (fileRef.current) fileRef.current.value = "";
         setDone(true);
         router.refresh();
       } else setError(data?.error?.code ?? "server_error");
@@ -67,7 +73,7 @@ export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) 
   const err = errorText(m, error);
   const fileError = error === "file_required" || error === "file_too_large" || error === "unsupported_file";
   return (
-    <form className={v.upload} onSubmit={onSubmit} noValidate>
+    <div className={v.upload} role="group" aria-label={m.uploadTitle}>
       <div aria-live="polite">
         {err ? (
           <p id={`${uid}-error`} className={styles.error}>
@@ -82,7 +88,7 @@ export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) 
       </div>
       <div className={v.field}>
         <label htmlFor={`${uid}-kind`}>{m.kind}</label>
-        <select id={`${uid}-kind`} name="kind" className={v.input} defaultValue="diploma">
+        <select id={`${uid}-kind`} className={v.input} value={kind} onChange={(e) => setKind(e.target.value)}>
           {Object.entries(m.kinds).map(([k, label]) => (
             <option key={k} value={k}>
               {label}
@@ -95,7 +101,6 @@ export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) 
         <input
           ref={fileRef}
           id={`${uid}-file`}
-          name="file"
           type="file"
           accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
           className={v.input}
@@ -107,11 +112,11 @@ export function UploadForm({ m, maxDocuments }: { m: M; maxDocuments: number }) 
         </p>
       </div>
       <div className={styles.buttons}>
-        <button type="submit" className={styles.primary} disabled={pending}>
+        <button type="button" className={styles.primary} disabled={pending} onClick={() => void upload()}>
           {pending ? m.uploading : m.upload}
         </button>
       </div>
-    </form>
+    </div>
   );
 }
 

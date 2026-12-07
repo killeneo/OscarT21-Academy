@@ -103,6 +103,11 @@ const nextConfig: NextConfig = {
         source: "/api/requests/:id/attachments/:attachmentId",
         headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
       },
+      // Profile photos (shown with <img>, which ignores this policy): opened on their own, nothing in them may run.
+      {
+        source: "/api/specialists/:id/photo",
+        headers: [{ key: "Content-Security-Policy", value: "sandbox; default-src 'none'; frame-ancestors 'none'" }],
+      },
     ];
   },
 };

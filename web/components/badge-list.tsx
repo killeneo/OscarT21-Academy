@@ -19,7 +19,8 @@ export function badgeText(m: BM, group: BadgeGroup, slug: string): { name: strin
  */
 export function BadgeList({ m, badges, title, headingLevel = 3, forChild = false }: { m: BM; badges: Badges; title: string; headingLevel?: 2 | 3; forChild?: boolean }) {
   const groups = (Object.keys(BADGE_GROUPS) as BadgeGroup[]).filter((g) => badges[g].length > 0);
-  if (groups.length === 0) return null;
+  const conditions = forChild ? "" : badges.conditions;
+  if (groups.length === 0 && !conditions) return null;
   const H = headingLevel === 2 ? "h2" : "h3";
   const Sub = headingLevel === 2 ? "h3" : "h4";
   return (
@@ -42,6 +43,12 @@ export function BadgeList({ m, badges, title, headingLevel = 3, forChild = false
           </ul>
         </div>
       ))}
+      {conditions ? (
+        <div>
+          <Sub className={styles.listTitle}>{m.profileConditions}</Sub>
+          <p style={{ margin: 0, whiteSpace: "pre-line" }}>{conditions}</p>
+        </div>
+      ) : null}
     </section>
   );
 }

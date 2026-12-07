@@ -49,7 +49,7 @@ function Card({ c, m, mc, roleNames, lang, back }: { c: SpecialistCard; m: M; mc
   return (
     <li className={styles.card}>
       <div className={styles.cardTop}>
-        <AvatarFace tone={tone} className={styles.avatar} />
+        <AvatarFace tone={tone} gender={c.gender} className={styles.avatar} />
         <div>
           {/* The name is the card's one link; CSS stretches its hit area over the whole card. */}
           <h3 className={styles.name}>

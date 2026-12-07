@@ -34,6 +34,11 @@ type Props = {
   errorId?: string;
   invalid?: boolean;
   /**
+   * Every role in one flat list, "learner" included (the specialist questionnaire, 2026-12-06: the person picks among
+   * all ways of taking part). Default: the sign-up layout, main roles first and the others behind "more".
+   */
+  flat?: boolean;
+  /**
    * Sign-up only: optional groups under "for myself" or "specialist" (one's own features, with their consent) and under
    * "organization" (who it works with). Left out in settings, which has its own badges section.
    */
@@ -53,7 +58,7 @@ type Props = {
  * combined; an organization account cannot, so ticking it disables the personal roles (and unticking brings them
  * back as they were).
  */
-export function RolePicker({ m, value, onChange, allowOrganization, legend, errorId, invalid, details }: Props) {
+export function RolePicker({ m, value, onChange, allowOrganization, legend, errorId, invalid, details, flat = false }: Props) {
   const uid = useId();
   const org = value.kind === "organization";
   const roles = value.kind === "person" ? value.roles : [];
@@ -105,7 +110,9 @@ export function RolePicker({ m, value, onChange, allowOrganization, legend, erro
         {allowOrganization ? m.hint : m.settingsHint}
       </p>
 
-      {MAIN_ROLES.map((r) => (
+      {flat ? PERSON_ROLES.map(card) : null}
+
+      {flat ? null : MAIN_ROLES.map((r) => (
         <div key={r} className={styles.choiceItem}>
           {card(r)}
           {details && r === featuresUnder && r === "client" ? <FeaturesGroup uid={uid} m={m} details={details} /> : null}
@@ -125,10 +132,12 @@ export function RolePicker({ m, value, onChange, allowOrganization, legend, erro
         </div>
       ))}
 
-      <details className={styles.moreRoles} open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
-        <summary>{m.more}</summary>
-        <div className={styles.choiceGroup}>{MORE_ROLES.map(card)}</div>
-      </details>
+      {flat ? null : (
+        <details className={styles.moreRoles} open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+          <summary>{m.more}</summary>
+          <div className={styles.choiceGroup}>{MORE_ROLES.map(card)}</div>
+        </details>
+      )}
 
       {allowOrganization ? (
         <div className={styles.choiceItem}>

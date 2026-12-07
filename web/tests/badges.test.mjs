@@ -11,7 +11,7 @@ import { kaa } from "../lib/i18n/kaa.ts";
 
 test("only slugs from the fixed lists are accepted; deduplicated in list order", () => {
   const r = parseBadges({ features: ["vision", "mobility", "vision"], communication: ["sign"], roles: ["volunteer"], consent: true }, { forChild: false });
-  assert.deepEqual(r, { features: ["mobility", "vision"], communication: ["sign"], roles: ["volunteer"], showInProfile: false, consent: true });
+  assert.deepEqual(r, { features: ["mobility", "vision"], communication: ["sign"], roles: ["volunteer"], conditions: "", showInProfile: false, consent: true });
   assert.equal(parseBadges({ features: ["diagnosis_x"], consent: true }, { forChild: false }), null);
   assert.equal(parseBadges({ roles: "volunteer" }, { forChild: false }), null);
   // Professional roles are account roles now (ADR 0013), not badges.
@@ -48,4 +48,16 @@ test("every badge has a name in every language", () => {
       for (const slug of list) assert.ok(m.badges.options[group][slug]?.name, `${loc}.${group}.${slug}`);
     }
   }
+});
+
+test("conditions: free text that needs the consent, never for a child", () => {
+  const ok = parseBadges({ conditions: "  Ramp,   captions \r\n\r\n\r\nbreaks ", consent: true }, { forChild: false });
+  assert.equal(ok?.conditions, "Ramp, captions\n\nbreaks");
+  assert.equal(parseBadges({ conditions: "Ramp" }, { forChild: false }), null, "no consent");
+  assert.equal(parseBadges({ conditions: "Ramp", consent: true }, { forChild: true }), null, "child");
+  assert.equal(parseBadges({ conditions: "a\u0000b", consent: true }, { forChild: false }), null);
+  assert.equal(parseBadges({ conditions: 5, consent: true }, { forChild: false }), null);
+  assert.equal(parseBadges({ conditions: "x".repeat(501), consent: true }, { forChild: false }), null);
+  assert.equal(isEmpty({ features: [], communication: [], roles: [], conditions: "Ramp" }), false);
+  assert.equal(isEmpty({ features: [], communication: [], roles: [], conditions: "" }), true);
 });

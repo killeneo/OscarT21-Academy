@@ -33,9 +33,14 @@ export async function POST(req: Request) {
     // Whom it is for: from the roles, or the form's `forWhom` when the person is both a client and a parent.
     const forSelf = requestForSelf(user, body?.forWhom);
     if (!input || forSelf === null) return fail("invalid_input", 400);
+    // Passing a child's card needs the parent's consent ticked in the same form.
+    if (input.childId && body?.shareChild !== true) return fail("consent_required", 400);
 
     const result = await createRequest(user.id, input, forSelf);
-    if (!result.ok) return fail(result.error === "duplicate_request" ? "duplicate_request" : "unavailable", result.error === "duplicate_request" ? 409 : 404);
+    if (!result.ok) {
+      if (result.error === "invalid_child") return fail("invalid_input", 400);
+      return fail(result.error === "duplicate_request" ? "duplicate_request" : "unavailable", result.error === "duplicate_request" ? 409 : 404);
+    }
     const { notices } = result.value;
     afterResponse("notification e-mail", () => deliverEmails(notices));
     return ok({ id: result.value.id }, 201);

@@ -13,7 +13,7 @@
 export const ACCOUNT_KINDS = ["person", "organization", "moderator", "admin"] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
-export const PERSON_ROLES = ["learner", "client", "parent", "specialist", "tutor", "expert", "mentor", "job_seeker"] as const;
+export const PERSON_ROLES = ["learner", "client", "parent", "specialist", "tutor", "expert", "mentor", "job_seeker", "project_participant"] as const;
 export type PersonRole = (typeof PERSON_ROLES)[number];
 
 export const PROFESSIONAL_ROLES = ["specialist", "tutor", "expert", "mentor"] as const satisfies readonly PersonRole[];

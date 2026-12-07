@@ -99,3 +99,8 @@ test("profile questionnaire: organization, professional, parent or for oneself; 
   assert.equal(profileKind(person("parent", "client")), "parent");
   assert.equal(profileKind(person("learner")), "individual");
 });
+
+test("project_participant is a person role, not a professional one", () => {
+  assert.ok(PERSON_ROLES.includes("project_participant"));
+  assert.equal(isProfessional({ accountKind: "person", roles: ["project_participant"] }), false);
+});
