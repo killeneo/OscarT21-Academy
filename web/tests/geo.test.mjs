@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { CITY_SLUGS, COUNTRIES, countryOf, isCity } from "../lib/geo.ts";
 import { en } from "../lib/i18n/en.ts";
 import { kaa } from "../lib/i18n/kaa.ts";
+import { kk } from "../lib/i18n/kk.ts";
+import { ky } from "../lib/i18n/ky.ts";
 import { ru } from "../lib/i18n/ru.ts";
 import { uzCyrl } from "../lib/i18n/uz-cyrl.ts";
 import { uz } from "../lib/i18n/uz.ts";
@@ -21,7 +23,7 @@ test("city slugs are unique, fit the database check and belong to one country", 
 });
 
 test("every country and city has a name in every interface language", () => {
-  for (const [loc, m] of Object.entries({ ru, en, uz, uzCyrl, kaa })) {
+  for (const [loc, m] of Object.entries({ ru, en, uz, uzCyrl, kaa, ky, kk })) {
     for (const c of COUNTRIES) {
       assert.ok(m.search.countries[c.slug], `${loc}: country ${c.slug}`);
       for (const city of c.cities) assert.ok(m.search.cities[city], `${loc}: city ${city}`);

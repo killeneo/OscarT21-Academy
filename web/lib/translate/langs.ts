@@ -1,6 +1,6 @@
 // Pure rules of message translation (no imports, unit-tested with node --test).
 
-export const PROVIDER_LANGS = ["ru", "en", "uz", "uzbcyr"] as const;
+export const PROVIDER_LANGS = ["ru", "en", "uz", "uzbcyr", "ky", "kk"] as const;
 export type ProviderLang = (typeof PROVIDER_LANGS)[number];
 
 export type Target = {
@@ -28,6 +28,10 @@ export function targetFor(locale: string): Target | null {
       return { provider: "uzbcyr", html: "uz-Cyrl", fallback: false };
     case "kaa":
       return { provider: "uz", html: "uz", fallback: true };
+    case "ky":
+      return { provider: "ky", html: "ky", fallback: false };
+    case "kk":
+      return { provider: "kk", html: "kk", fallback: false };
     default:
       return null;
   }

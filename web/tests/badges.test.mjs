@@ -8,6 +8,8 @@ import { en } from "../lib/i18n/en.ts";
 import { uz } from "../lib/i18n/uz.ts";
 import { uzCyrl } from "../lib/i18n/uz-cyrl.ts";
 import { kaa } from "../lib/i18n/kaa.ts";
+import { kk } from "../lib/i18n/kk.ts";
+import { ky } from "../lib/i18n/ky.ts";
 
 test("only slugs from the fixed lists are accepted; deduplicated in list order", () => {
   const r = parseBadges({ features: ["vision", "mobility", "vision"], communication: ["sign"], roles: ["volunteer"], consent: true }, { forChild: false });
@@ -43,7 +45,7 @@ test("isEmpty", () => {
 });
 
 test("every badge has a name in every language", () => {
-  for (const [loc, m] of Object.entries({ ru, en, uz, uzCyrl, kaa })) {
+  for (const [loc, m] of Object.entries({ ru, en, uz, uzCyrl, kaa, ky, kk })) {
     for (const [group, list] of [["features", BADGE_FEATURES], ["communication", BADGE_COMMUNICATION], ["roles", BADGE_ROLES]]) {
       for (const slug of list) assert.ok(m.badges.options[group][slug]?.name, `${loc}.${group}.${slug}`);
     }

@@ -10,6 +10,8 @@ const TEXT = {
   uz: { skip: "Mazmunga ótiş", title: "Sahifa topilmadi", text: "Bunday sahifa yóq yoki u siz uçun mavjud emas. Manzilni tekşiriń yoki bosh sahifaga qayting.", home: "Bosh sahifa" },
   "uz-cyrl": { skip: "Мазмунга ўтиш", title: "Саҳифа топилмади", text: "Бундай саҳифа йўқ ёки у сиз учун мавжуд эмас. Манзилни текширинг ёки бош саҳифага қайтинг.", home: "Бош саҳифа" },
   kaa: { skip: "Mazmunǵa ótiw", title: "Bet tabılmadı", text: "Bunday bet joq yamasa ol siz ushın qoljetimsiz. Mánzildi tekseriń yamasa bas betke qaytıń.", home: "Bas bet" },
+  ky: { skip: "Мазмунга өтүү", title: "Барак табылган жок", text: "Мындай барак жок же ал сиз үчүн жеткиликсиз. Даректи текшериңиз же башкы баракка кайтыңыз.", home: "Башкы барак" },
+  kk: { skip: "Мазмұнға өту", title: "Бет табылмады", text: "Мұндай бет жоқ немесе ол сізге қолжетімсіз. Мекенжайды тексеріңіз немесе басты бетке оралыңыз.", home: "Басты бет" },
   en: { skip: "Skip to content", title: "Page not found", text: "There is no such page, or it is not available to you. Check the address or go back to the home page.", home: "Home page" },
 } as const;
 

@@ -1,7 +1,7 @@
 // Pure input rules of the administration panel (only pure imports, unit-tested with node --test).
 import { PERSON_ROLES, type AccountKind, type PersonRole } from "../auth/roles.ts";
 
-export const CATEGORY_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "en"] as const;
+export const CATEGORY_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "ky", "kk", "en"] as const;
 export type CategoryLocale = (typeof CATEGORY_LOCALES)[number];
 /** What the user list can be filtered by (ADR 0013): a person's role, or a non-person account kind. */
 export const ROLE_FILTERS = [...PERSON_ROLES, "organization", "moderator", "admin"] as const;

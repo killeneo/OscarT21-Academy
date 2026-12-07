@@ -63,6 +63,7 @@ const WEAK = [
   "p.headline ILIKE ANY(?)",
   "c.name->>'ru' ILIKE ANY(?)", "c.name->>'uz' ILIKE ANY(?)", "c.name->>'en' ILIKE ANY(?)",
   "c.name->>'uz-cyrl' ILIKE ANY(?)", "c.name->>'kaa' ILIKE ANY(?)",
+  "c.name->>'ky' ILIKE ANY(?)", "c.name->>'kk' ILIKE ANY(?)",
 ];
 const MORE = [
   "p.bio ILIKE ANY(?)",

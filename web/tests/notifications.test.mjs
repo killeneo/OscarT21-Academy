@@ -20,5 +20,7 @@ test("mark-as-read ids and e-mail languages are validated", () => {
   assert.deepEqual(parseIds([id, id]), [id]);
   for (const bad of [[], "all", [5], ["x"], Array(101).fill(id), null]) assert.equal(parseIds(bad), null, JSON.stringify(bad)?.slice(0, 30));
   assert.equal(isEmailLocale("uz-cyrl"), true);
+  assert.equal(isEmailLocale("ky"), true);
+  assert.equal(isEmailLocale("kk"), true);
   for (const bad of ["de", "", "RU", null]) assert.equal(isEmailLocale(bad), false, String(bad));
 });

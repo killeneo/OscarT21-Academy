@@ -1372,7 +1372,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal(kid.status, 201, kid.text);
       const strangersKid = await post("/api/children", { label: "Other", birthYear: year - 5, directions: [] }, { cookie: stranger.session });
       // The parent questionnaire: the phone is switched on, the e-mail is not.
-      const q = { city: "tashkent", firstName: "Dilnoza", lastName: "K", district: "Yunusabad", contactPhone: "+998907770011", contactEmail: "hidden.7781@example.test", showContactPhone: true, relation: "mother", goals: ["tutor"] };
+      const q = { city: "tashkent", firstName: "Dilnoza", lastName: "K", district: "Yunusabad", contactPhone: "+998907770011", contactEmail: "hidden.7781@example.test", showContactPhone: true, relation: "mother", gender: "female", goals: ["tutor"] };
       assert.equal((await post("/api/profile/onboarding", q, { cookie: parent.session })).status, 200);
       const body = { ...requestBody(spec.profileId), helpDirection: await categorySlug() };
 
@@ -1951,7 +1951,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       const other = await register();
       const q = {
         city: "tashkent", firstName: "Dilnoza", lastName: "Karimova", district: "Yunusabad", contactPhone: "+998 90 123 45 67",
-        contactEmail: "d@example.test", relation: "mother", goals: ["tutor"], opportunities: ["mentoring"], locale: "uz",
+        contactEmail: "d@example.test", relation: "mother", gender: "female", goals: ["tutor"], opportunities: ["mentoring"], locale: "uz",
       };
       const first = await post("/api/profile/onboarding", q, { cookie: parent.session });
       assert.deepEqual([first.status, first.json?.error?.code], [400, "children_required"]);
@@ -1962,18 +1962,23 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal((await post("/api/children", { label: "X", birthYear: new Date().getUTCFullYear() - 8, directions: [], city: "atlantis" }, { cookie: parent.session })).status, 400);
       const bad = await post("/api/profile/onboarding", { ...q, relation: "uncle" }, { cookie: parent.session });
       assert.deepEqual([bad.status, bad.json?.error?.field], [400, "relation"]);
+      const noGender = await post("/api/profile/onboarding", { ...q, gender: undefined }, { cookie: parent.session });
+      assert.deepEqual([noGender.status, noGender.json?.error?.field], [400, "gender"]);
       const saved = await post("/api/profile/onboarding", q, { cookie: parent.session });
       assert.equal(saved.status, 200, saved.text);
       const row = (await db.query(
-        "SELECT p.relation, p.goals, p.opportunities, p.contact_phone, p.district, u.display_name, u.locale FROM parent_profiles p JOIN users u ON u.id = p.user_id WHERE u.email = $1",
+        "SELECT p.relation, p.goals, p.opportunities, p.contact_phone, p.district, u.display_name, u.locale, u.gender FROM parent_profiles p JOIN users u ON u.id = p.user_id WHERE u.email = $1",
         [parent.email],
       )).rows[0];
-      assert.deepEqual(row, { relation: "mother", goals: ["tutor"], opportunities: ["mentoring"], contact_phone: "+998901234567", district: "Yunusabad", display_name: "Dilnoza Karimova", locale: "uz" });
+      assert.deepEqual(row, { relation: "mother", goals: ["tutor"], opportunities: ["mentoring"], contact_phone: "+998901234567", district: "Yunusabad", display_name: "Dilnoza Karimova", locale: "uz", gender: "female" });
       // Another parent's save never touches this row, and their own needs their own child.
       assert.equal((await post("/api/profile/onboarding", { ...q, firstName: "Other" }, { cookie: other.session })).json?.error?.code, "children_required");
       assert.equal((await db.query("SELECT count(*)::int AS n FROM parent_profiles p JOIN users u ON u.id = p.user_id WHERE u.email = $1", [other.email])).rows[0].n, 0);
       const page = await (await fetch(`${BASE}/ru/settings`, { headers: { Cookie: other.session } })).text();
       assert.ok(!page.includes("Yunusabad") && !page.includes("Lego"), "nothing of another family is shown");
+      const own = await (await fetch(`${BASE}/ru/settings`, { headers: { Cookie: parent.session } })).text();
+      assert.match(own, /<input type="radio"[^>]*aria-label="Женский" name="gender" checked=""/, "the parent form shows the saved gender");
+      assert.ok(!own.includes(">Загрузка фото пока недоступна"), "no photo hint rendered in the parent form");
     });
 
     test("a child's weekly availability: the parent sets, changes and clears it; nobody else reads or changes it", async () => {
