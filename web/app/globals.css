@@ -88,6 +88,8 @@ body {
   font-size: 1.0625rem;
   line-height: 1.65;
   background-color: var(--bg);
+  /* Native checkboxes, radios and range inputs follow the theme, including the high-contrast ones. */
+  accent-color: var(--cta);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -344,6 +346,15 @@ html[data-contrast] footer * {
 
 html[data-contrast] img {
   border: 1px solid var(--ink);
+}
+
+/* The brand mark is decorative line art, not a photo: no frame, and drawn light on the black theme so it stays visible. */
+html[data-contrast] img[src*="logo-ayra"] {
+  border: 0;
+}
+
+html[data-contrast="dark"] img[src*="logo-ayra"] {
+  filter: brightness(0) invert(1);
 }
 
 /* Operating-system contrast preference: stronger muted text and borders without any setting. */
