@@ -55,7 +55,7 @@ test("phone numbers are normalised and implausible ones refused", () => {
 
 test("the request form accepts a valid body and refuses bad fields", () => {
   const ok = parseRequestInput(valid, isCategory);
-  assert.deepEqual(ok, { specialistId: ID, contactName: "Anna K", contactPhone: "+998901234567", helpDirection: "tutor", preferredFormat: "online", contactTime: "", comment: "Need help" });
+  assert.deepEqual(ok, { specialistId: ID, contactName: "Anna K", contactPhone: "+998901234567", helpDirection: "tutor", preferredFormat: "online", contactTime: "", comment: "Need help", childId: null });
   assert.equal(parseRequestInput(null, isCategory), null);
   assert.equal(parseRequestInput({ ...valid, specialistId: "x" }, isCategory), null);
   assert.equal(parseRequestInput({ ...valid, contactName: "  " }, isCategory), null);
@@ -65,4 +65,8 @@ test("the request form accepts a valid body and refuses bad fields", () => {
   assert.equal(parseRequestInput({ ...valid, comment: "a".repeat(1001) }, isCategory), null);
   assert.equal(parseRequestInput({ ...valid, comment: "a\u0000b" }, isCategory), null);
   assert.equal(parseRequestInput({ ...valid, contactTime: "x".repeat(301) }, isCategory), null);
+  // A child's card: a uuid or nothing.
+  assert.equal(parseRequestInput({ ...valid, childId: ID.toUpperCase() }, isCategory).childId, ID.toLowerCase());
+  assert.equal(parseRequestInput({ ...valid, childId: "" }, isCategory).childId, null);
+  for (const bad of ["x", 5, ["a"], "1 OR 1=1"]) assert.equal(parseRequestInput({ ...valid, childId: bad }, isCategory), null, String(bad));
 });

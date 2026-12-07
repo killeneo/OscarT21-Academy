@@ -517,9 +517,17 @@
   border-radius: var(--radius-pill);
 }
 
-.secondaryBtn:hover {
+.secondaryBtn:hover:not(:disabled) {
   color: var(--white);
   background: var(--cta);
+}
+
+/* Unavailable (e.g. photo upload switched off): greyed out, and the reason is said in text next to it. */
+.secondaryBtn:disabled {
+  color: #5b6472;
+  cursor: not-allowed;
+  background: #eef1f5;
+  border-color: #c3cad4;
 }
 
 .actionsRow {
@@ -745,4 +753,104 @@
   border-radius: 50%;
   background: var(--tint-teal);
   color: var(--forest);
+}
+
+/* Sections of the specialist questionnaire (components/onboarding-form.tsx). */
+.formSection {
+  display: grid;
+  gap: 18px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.formSection:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.sectionIntro {
+  margin: -8px 0 0;
+  color: var(--ink-muted);
+}
+
+.subGroup {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.checkLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.checkLine input {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--forest);
+}
+
+.checkLine input:focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.photoRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.photo {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-control);
+  background: var(--tint-emerald);
+}
+
+.photoPlaceholder {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--forest);
+  border-radius: 50%;
+  background: var(--tint-emerald);
+}
+
+.photoActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.photoActions .secondaryBtn {
+  min-height: 44px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

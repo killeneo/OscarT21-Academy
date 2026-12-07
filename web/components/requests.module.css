@@ -228,3 +228,21 @@
   padding-top: 4px;
   border-top: 1px solid var(--line);
 }
+
+/* What the parent passed with a request (child's card, parent's contacts), on the request page. */
+.sharedCard {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #dde3ea;
+}
+
+.sharedTitle {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+}
+
+.sharedNote {
+  margin: 10px 0 0;
+  color: #4a5361;
+  font-size: 0.95rem;
+}

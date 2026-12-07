@@ -205,3 +205,23 @@
   font-weight: 600;
   font-size: 0.92rem;
 }
+
+.photo {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.contacts {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 12px 0 0;
+  list-style: none;
+}
+
+.contacts a {
+  overflow-wrap: anywhere;
+}

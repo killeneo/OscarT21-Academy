@@ -10,6 +10,7 @@ import { moderationActions } from "@/lib/verification/state";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
 import { ModerationDecision } from "./moderation-decision";
+import { ModerationPhoto } from "./moderation-photo";
 import { ModerationSections } from "./moderation-org-pages";
 import { CheckList, DocumentList } from "./verification-parts";
 import cabinet from "./cabinet.module.css";
@@ -163,6 +164,10 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
     [t.fields.qualification, p.qualification],
     [t.fields.headline, p.headline],
     [t.fields.bio, p.bio],
+    [m.profile.details.skills, p.skills],
+    [m.profile.details.interests, p.interests],
+    [m.profile.details.birthYear, p.birthYear === null ? "" : String(p.birthYear)],
+    [m.onboarding.gender.legend, p.gender === "male" || p.gender === "female" ? m.onboarding.gender[p.gender] : ""],
   ];
 
   return (
@@ -200,6 +205,15 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
                 ))}
               </dl>
             </section>
+
+            {p.hasPhoto || p.hasPendingPhoto ? (
+              <section className={cabinet.card} aria-labelledby="mod-photo">
+                <h2 id="mod-photo" className={cabinet.cardTitle}>
+                  {t.photo.title}
+                </h2>
+                <ModerationPhoto profileId={p.id} hasPhoto={p.hasPhoto} hasPending={p.hasPendingPhoto} m={t.photo} />
+              </section>
+            ) : null}
 
             <section className={cabinet.card} aria-labelledby="mod-docs">
               <h2 id="mod-docs" className={cabinet.cardTitle}>

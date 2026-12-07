@@ -8,7 +8,7 @@ import { isUuid } from "./validate";
 import { nextStatus, type Actor, type RequestAction, type RequestStatus } from "./state";
 import type { RequestInput } from "./validate";
 
-export type ServiceError = "not_found" | "forbidden" | "unavailable" | "duplicate_request" | "invalid_transition";
+export type ServiceError = "not_found" | "forbidden" | "unavailable" | "duplicate_request" | "invalid_transition" | "invalid_child";
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ServiceError };
 
 export type RequestRow = {
@@ -32,6 +32,8 @@ export type RequestRow = {
    * (help for a child), ADR 0011. A neutral label only; nothing about the person's needs. Null for the sender's view.
    */
   forSelf: boolean | null;
+  /** Name or nickname of the child whose card was passed with the request ("" when unnamed); null when none was passed. */
+  childLabel: string | null;
 };
 
 type Tx<T> = (client: PoolClient) => Promise<T>;
@@ -70,13 +72,20 @@ export async function createRequest(parentUserId: string, input: RequestInput, f
       [input.specialistId, parentUserId],
     );
     if (!profiles[0]) return { ok: false as const, error: "unavailable" as const };
+    // A child's card goes only with a request for a child, and only the sender's own child (anyone else's id is refused
+    // the same way as an unknown one).
+    if (input.childId) {
+      const own = forSelf ? { rows: [] } : await client.query("SELECT 1 FROM child_profiles WHERE id = $1::uuid AND parent_user_id = $2", [input.childId, parentUserId]);
+      if (own.rows.length === 0) return { ok: false as const, error: "invalid_child" as const };
+    }
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO service_requests
-         (parent_user_id, specialist_profile_id, status, contact_name, contact_phone, help_direction, preferred_format, contact_time, comment, for_self)
-       VALUES ($1, $2, 'sent', $3, $4, $5, $6, $7, $8, $9)
+         (parent_user_id, specialist_profile_id, status, contact_name, contact_phone, help_direction, preferred_format, contact_time, comment, for_self,
+          child_id, child_shared_at)
+       VALUES ($1, $2, 'sent', $3, $4, $5, $6, $7, $8, $9, $10::uuid, CASE WHEN $10::uuid IS NULL THEN NULL ELSE now() END)
        ON CONFLICT DO NOTHING
        RETURNING id`,
-      [parentUserId, input.specialistId, input.contactName, input.contactPhone, input.helpDirection, input.preferredFormat, input.contactTime, input.comment, forSelf],
+      [parentUserId, input.specialistId, input.contactName, input.contactPhone, input.helpDirection, input.preferredFormat, input.contactTime, input.comment, forSelf, input.childId],
     );
     const id = inserted.rows[0]?.id;
     if (!id) return { ok: false as const, error: "duplicate_request" as const };
@@ -162,8 +171,9 @@ export async function getRequestForUser(userId: string, requestId: string): Prom
     `SELECT r.id, r.status, r.created_at, r.updated_at, r.help_direction, r.preferred_format, r.contact_time, r.comment,
             r.decline_reason, r.contact_name, r.contact_phone, p.id AS specialist_id,
             CASE WHEN p.user_id = $1 THEN r.contact_name ELSE p.display_name END AS counterpart_name,
-            (p.user_id = $1) AS for_specialist, r.for_self
+            (p.user_id = $1) AS for_specialist, r.for_self, k.label AS child_label
        FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+       LEFT JOIN child_profiles k ON k.id = r.child_id
       WHERE r.id = $2::uuid AND (r.parent_user_id = $1 OR p.user_id = $1)`,
     [userId, requestId],
   );
@@ -210,5 +220,49 @@ function toRow(r: any, forSpecialist: boolean): RequestRow {
     contactName: forSpecialist ? r.contact_name : null,
     contactPhone: forSpecialist ? r.contact_phone : null,
     forSelf: forSpecialist ? r.for_self === true : null,
+    childLabel: typeof r.child_label === "string" ? r.child_label : null,
   };
+}
+
+/** While a request is declined or cancelled, the specialist no longer sees the child's card or the parent's contacts. */
+const SHARED_SQL = "r.status NOT IN ('declined', 'cancelled')";
+
+export type SharedChildCard = {
+  label: string; birthYear: number; city: string | null; interests: string; education: string; needs: string[]; needsOther: string;
+};
+
+/**
+ * The card of the child the parent passed with this request, read live from the child's record: for the addressed
+ * specialist only, and only while the request is not declined or cancelled. Anyone else gets null.
+ */
+export async function sharedChildCard(viewerId: string, requestId: string): Promise<SharedChildCard | null> {
+  if (!isUuid(requestId)) return null;
+  const { rows } = await db().query<SharedChildCard>(
+    `SELECT k.label, k.birth_year AS "birthYear", k.city, k.interests, k.education, k.needs, k.needs_other AS "needsOther"
+       FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+       JOIN child_profiles k ON k.id = r.child_id AND k.parent_user_id = r.parent_user_id
+      WHERE r.id = $1::uuid AND p.user_id = $2 AND ${SHARED_SQL}`,
+    [requestId, viewerId],
+  );
+  return rows[0] ?? null;
+}
+
+export type SharedParentContacts = { relation: string; phone: string | null; email: string | null };
+
+/**
+ * The sender's parent questionnaire as the addressed specialist may see it: the relation to the child and only the
+ * contacts the parent switched on. Same audience and statuses as the child's card; null for everyone else.
+ */
+export async function sharedParentContacts(viewerId: string, requestId: string): Promise<SharedParentContacts | null> {
+  if (!isUuid(requestId)) return null;
+  const { rows } = await db().query<SharedParentContacts>(
+    `SELECT pp.relation,
+            CASE WHEN pp.show_contact_phone THEN pp.contact_phone END AS phone,
+            CASE WHEN pp.show_contact_email THEN pp.contact_email END AS email
+       FROM service_requests r JOIN specialist_profiles p ON p.id = r.specialist_profile_id
+       JOIN parent_profiles pp ON pp.user_id = r.parent_user_id
+      WHERE r.id = $1::uuid AND p.user_id = $2 AND NOT r.for_self AND ${SHARED_SQL}`,
+    [requestId, viewerId],
+  );
+  return rows[0] ?? null;
 }

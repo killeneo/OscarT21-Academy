@@ -93,14 +93,19 @@ export function parseSpecialistNeeds(raw: unknown): string[] | null {
   return SPECIALIST_NEEDS.filter((n) => raw.includes(n));
 }
 
-export type ChildInput = { label: string; birthYear: number; directions: string[]; needs: ChildNeed[]; needsOther: string };
+export type ChildInput = {
+  label: string; birthYear: number; directions: string[]; needs: ChildNeed[]; needsOther: string;
+  /** Added 2026-12-06 (migration 0036): the child's city (null: not given), interests and abilities, education and current occupation. */
+  city: string | null; interests: string; education: string;
+};
+export const CHILD_TEXT_MAX = 500;
 
 /**
  * A child as the parent describes them: an optional first name (no surname, no diagnosis), a birth year for an age of 0..18 and up
  * to 10 help directions (category slugs) and ticked notes from the fixed `CHILD_NEEDS` list (absent = none). "other" comes with a one-line
  * note (`needsOther`, kept only while "other" is ticked and not empty). Nothing else is accepted.
  */
-export function parseChild(body: unknown, isCategory: (slug: string) => boolean, currentYear: number): ChildInput | null {
+export function parseChild(body: unknown, isCategory: (slug: string) => boolean, currentYear: number, isCity: (v: unknown) => boolean = () => false): ChildInput | null {
   if (!body || typeof body !== "object") return null;
   const b = body as Record<string, unknown>;
   const label = line(b.label, 0, 40);
@@ -115,6 +120,10 @@ export function parseChild(body: unknown, isCategory: (slug: string) => boolean,
   if (!needs.every((n): n is ChildNeed => typeof n === "string" && (CHILD_NEEDS as readonly string[]).includes(n))) return null;
   const other = line(b.needsOther, 0, CHILD_NEEDS_OTHER_MAX);
   if (other === null) return null;
+  const city = b.city === undefined || b.city === null || b.city === "" ? null : isCity(b.city) ? (b.city as string) : undefined;
+  const interests = multi(b.interests, CHILD_TEXT_MAX);
+  const education = multi(b.education, CHILD_TEXT_MAX);
+  if (city === undefined || interests === null || education === null) return null;
   // "Other" without a note means nothing; a note without "other" is dropped.
   const keepOther = needs.includes("other") && other !== "";
   return {
@@ -123,6 +132,9 @@ export function parseChild(body: unknown, isCategory: (slug: string) => boolean,
     directions: directions as string[],
     needs: CHILD_NEEDS.filter((n) => (n === "other" ? keepOther : needs.includes(n))),
     needsOther: keepOther ? other : "",
+    city,
+    interests,
+    education,
   };
 }
 

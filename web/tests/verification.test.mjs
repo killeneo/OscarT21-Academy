@@ -101,3 +101,21 @@ test("a stored report is read back defensively", () => {
   assert.equal(parseReport({ version: 2, items: [] }), null);
   assert.deepEqual(parseReport({ version: 1, items: [{ code: "evil", result: "pass" }, { code: "diploma_present", result: "<b>" }, null] }).items, []);
 });
+
+test("auto-check: the last name is required when the profile has the field", () => {
+  assert.deepEqual(blockingItems(runAutoCheck({ ...complete, lastName: "Smith" })), blockingItems(runAutoCheck(complete)));
+  assert.ok(blockingItems(runAutoCheck({ ...complete, lastName: " " })).includes("required_fields"));
+});
+
+test("auto-check: birth year and phone are required when the profile has the fields", () => {
+  const full = { ...complete, lastName: "Smith", birthYear: 1990, contactPhone: "+998901234567" };
+  assert.deepEqual(blockingItems(runAutoCheck(full)), blockingItems(runAutoCheck(complete)));
+  assert.ok(blockingItems(runAutoCheck({ ...full, birthYear: null })).includes("required_fields"));
+  assert.ok(blockingItems(runAutoCheck({ ...full, contactPhone: "" })).includes("required_fields"));
+});
+
+test("auto-check: gender is required when the profile has the field", () => {
+  const full = { ...complete, lastName: "Smith", birthYear: 1990, contactPhone: "+998901234567", gender: "female" };
+  assert.deepEqual(blockingItems(runAutoCheck(full)), blockingItems(runAutoCheck(complete)));
+  assert.ok(blockingItems(runAutoCheck({ ...full, gender: null })).includes("required_fields"));
+});

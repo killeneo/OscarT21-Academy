@@ -785,6 +785,75 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal((await post("/api/profile/onboarding", { city: "tashkent" }, { cookie: parent.session })).status, 200, "parents are not gated");
     });
 
+    test("questionnaire: new fields saved, roles and conditions go through the same rules", async () => {
+      const spec = await register(uniq(), { role: "specialist" });
+      const owner = "(SELECT id FROM users WHERE email = $1)";
+      const p = {
+        firstName: "Aziz", lastName: "Testov", category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"],
+        experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12, birthYear: 1990, showBirthYear: true,
+        contactPhone: "+998 90 123 45 67", contactTelegram: "@aziz_test", contactEmail: "a@example.test", skills: "ABA", interests: "Inclusion",
+        gender: "female",
+      };
+      const saved = await post("/api/profile/onboarding", p, { cookie: spec.session });
+      assert.equal(saved.status, 200, saved.text);
+      const { rows } = await db.query(`SELECT display_name, last_name, contact_phone, contact_telegram, gender FROM specialist_profiles WHERE user_id = ${owner}`, [spec.email]);
+      assert.deepEqual(rows[0], { display_name: "Aziz Testov", last_name: "Testov", contact_phone: "+998901234567", contact_telegram: "aziz_test", gender: "female" });
+      const badGender = await post("/api/profile/onboarding", { ...p, gender: "x" }, { cookie: spec.session });
+      assert.deepEqual([badGender.status, badGender.json?.error?.field], [400, "gender"], "the refused field is named");
+      const noGender = { ...p };
+      delete noGender.gender;
+      assert.equal((await post("/api/profile/onboarding", noGender, { cookie: spec.session })).status, 200, "an older client may leave it out");
+      assert.equal((await db.query(`SELECT gender FROM specialist_profiles WHERE user_id = ${owner}`, [spec.email])).rows[0].gender, "female", "and keeps the stored value");
+      const id = (await db.query(`SELECT id FROM specialist_profiles WHERE user_id = ${owner}`, [spec.email])).rows[0].id;
+      await db.query("UPDATE specialist_profiles SET verification_status = 'confirmed', is_published = true WHERE id = $1", [id]);
+      const viewer = (await register()).session;
+      const page = async () => (await fetch(`${BASE}/ru/specialists/${id}`, { headers: { Cookie: viewer } })).text();
+      assert.equal((await page()).includes("aziz_test"), false, "contacts are hidden unless switched on");
+      assert.equal((await post("/api/profile/onboarding", { ...p, showContactTelegram: true }, { cookie: spec.session })).status, 200);
+      const shown = await page();
+      assert.ok(shown.includes("aziz_test"), "the Telegram switched on is shown");
+      assert.equal(shown.includes("998901234567"), false, "the phone stays hidden");
+      await db.query("UPDATE specialist_profiles SET verification_status = 'draft', is_published = false WHERE id = $1", [id]);
+      assert.equal((await post("/api/profile/onboarding", { ...p, contactTelegram: "javascript:alert(1)" }, { cookie: spec.session })).status, 400);
+
+      // Roles: empty refused; staff kinds are not roles; a valid change is saved with the profile.
+      assert.equal((await post("/api/profile/onboarding", { ...p, roles: [] }, { cookie: spec.session })).json?.error?.code, "roles_required");
+      assert.equal((await post("/api/profile/onboarding", { ...p, roles: ["admin"] }, { cookie: spec.session })).status, 400);
+      assert.equal((await post("/api/profile/onboarding", { ...p, roles: ["specialist", "project_participant"] }, { cookie: spec.session })).status, 200);
+      const roles = await db.query(`SELECT array_agg(role::text ORDER BY role::text) AS r FROM user_roles WHERE user_id = ${owner}`, [spec.email]);
+      assert.deepEqual(roles.rows[0].r, ["project_participant", "specialist"]);
+
+      // Conditions are health-related: refused without the consent, kept with it.
+      assert.equal((await post("/api/profile/onboarding", { ...p, badges: { conditions: "Ramp" } }, { cookie: spec.session })).status, 400);
+      assert.equal((await post("/api/profile/onboarding", { ...p, badges: { conditions: "Ramp", consent: true } }, { cookie: spec.session })).status, 200);
+      const b = await db.query(`SELECT conditions, consent_at IS NOT NULL AS consent FROM profile_badges WHERE child_id IS NULL AND user_id = ${owner}`, [spec.email]);
+      assert.deepEqual(b.rows[0], { conditions: "Ramp", consent: true });
+    });
+
+    test("profile photo: professionals only, images only, pending photo hidden from others", async () => {
+      const parent = await register();
+      const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6300010000050001" +
+        "0d0a2db40000000049454e44ae426082", "hex");
+      const upload = (cookie, raw, type = "image/png") => post("/api/profile/photo", null, { cookie, raw, headers: { "Content-Type": type } });
+      assert.equal((await upload(parent.session, png)).status, 403, "a parent has no specialist profile");
+      const spec = await register(uniq(), { role: "specialist" });
+      assert.equal((await upload(spec.session, png)).status, 404, "no profile yet");
+      const p = { firstName: "Photo", lastName: "Owner", category: await categorySlug(), city: "tashkent", formats: ["online"], experienceYears: 1, priceFrom: 0, priceTo: 0, ageMin: 0, ageMax: 18 };
+      assert.equal((await post("/api/profile/onboarding", p, { cookie: spec.session })).status, 200);
+      assert.equal((await upload(spec.session, Buffer.from("<svg onload=alert(1)>"), "image/svg+xml")).status, 415);
+      const up = await upload(spec.session, png);
+      if (up.status === 503) return; // storage not configured on this server
+      assert.equal(up.status, 201, up.text);
+      const id = (await db.query("SELECT id FROM specialist_profiles WHERE user_id = (SELECT id FROM users WHERE email = $1)", [spec.email])).rows[0].id;
+      const get = (path, cookie) => fetch(BASE + path, { headers: cookie ? { Cookie: cookie } : {}, redirect: "manual" });
+      assert.equal((await get(`/api/specialists/${id}/photo?pending=1`, spec.session)).status, 200, "the owner sees the pending photo");
+      assert.equal((await get(`/api/specialists/${id}/photo?pending=1`, parent.session)).status, 404, "others do not");
+      assert.equal((await get(`/api/specialists/${id}/photo`, parent.session)).status, 404, "nothing approved yet");
+      assert.equal((await get(`/api/specialists/${id}/photo?pending=1`)).status, 401);
+      assert.equal((await post(`/api/moderation/specialists/${id}/photo`, { approve: true }, { cookie: parent.session })).status, 404, "not staff");
+      assert.equal((await post("/api/profile/photo", null, { cookie: spec.session, raw: png, headers: { "Content-Type": "image/png" }, origin: "https://evil.example" })).status, 403);
+    });
+
     test("self-service endpoints never return other users' data", async () => {
       const a = await register();
       const b = await register();
@@ -916,11 +985,11 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     /** A signed-in specialist with a complete questionnaire (draft). */
     async function specialist(extra = {}) {
       const spec = await register(uniq(), { role: "specialist" });
-      const p = { displayName: `Spec ${randomBytes(4).toString("hex")}`, category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12, education: "TSPU, 2015", workplace: "School 5", qualification: "ABA course", ...extra };
+      const p = { firstName: `Spec ${randomBytes(4).toString("hex")}`, lastName: "Testov", birthYear: 1990, gender: "male", contactPhone: "+998901234567", category: await categorySlug(), headline: "Hello", city: "tashkent", formats: ["online"], experienceYears: 3, priceFrom: 100000, priceTo: 200000, ageMin: 3, ageMax: 12, education: "TSPU, 2015", workplace: "School 5", qualification: "ABA course", ...extra };
       const saved = await post("/api/profile/onboarding", p, { cookie: spec.session });
       assert.equal(saved.status, 200, saved.text);
       const profileId = (await db.query(`SELECT id FROM specialist_profiles WHERE user_id = ${owner}`, [spec.email])).rows[0].id;
-      return { ...spec, profileId, name: p.displayName, p };
+      return { ...spec, profileId, name: `${p.firstName} ${p.lastName}`, p };
     }
     /** A specialist whose questionnaire and diploma are waiting for a moderator. */
     async function submitted() {
@@ -1286,6 +1355,45 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     const own = async (email) =>
       (await db.query("SELECT kind, status, read_at IS NOT NULL AS read FROM notifications WHERE user_id = (SELECT id FROM users WHERE email = $1) ORDER BY created_at, id", [email])).rows;
     const requestBody = (specialistId) => ({ specialistId, contactName: "Anna", contactPhone: "+998901234567", helpDirection: "tutor", preferredFormat: "online", contactTime: "", comment: "Secret comment 7781" });
+
+    test("a child's card and the parent's switched-on contacts reach only the addressed specialist, with consent", async () => {
+      const spec = await publishedSpecialist();
+      const otherSpec = await publishedSpecialist();
+      const parent = await register();
+      const stranger = await register();
+      const year = new Date().getUTCFullYear();
+      const kid = await post("/api/children", { label: "Sunny", birthYear: year - 8, directions: [], city: "samarkand", interests: "Lego 5521", education: "2nd grade", needs: ["pace"] }, { cookie: parent.session });
+      assert.equal(kid.status, 201, kid.text);
+      const strangersKid = await post("/api/children", { label: "Other", birthYear: year - 5, directions: [] }, { cookie: stranger.session });
+      // The parent questionnaire: the phone is switched on, the e-mail is not.
+      const q = { city: "tashkent", firstName: "Dilnoza", lastName: "K", district: "Yunusabad", contactPhone: "+998907770011", contactEmail: "hidden.7781@example.test", showContactPhone: true, relation: "mother", goals: ["tutor"] };
+      assert.equal((await post("/api/profile/onboarding", q, { cookie: parent.session })).status, 200);
+      const body = { ...requestBody(spec.profileId), helpDirection: await categorySlug() };
+
+      assert.equal((await post("/api/requests", { ...body, childId: kid.json.id }, { cookie: parent.session })).json?.error?.code, "consent_required", "no tick, no card");
+      assert.equal((await post("/api/requests", { ...body, childId: strangersKid.json.id, shareChild: true }, { cookie: parent.session })).status, 400, "only an own child");
+      const created = await post("/api/requests", { ...body, childId: kid.json.id, shareChild: true }, { cookie: parent.session });
+      assert.equal(created.status, 201, created.text);
+      const shared = (await db.query("SELECT child_id, child_shared_at IS NOT NULL AS consent FROM service_requests WHERE id = $1", [created.json.id])).rows[0];
+      assert.deepEqual(shared, { child_id: kid.json.id, consent: true });
+
+      const page = async (cookie) => {
+        const res = await fetch(`${BASE}/ru/requests/${created.json.id}`, { headers: { Cookie: cookie } });
+        return { status: res.status, text: await res.text() };
+      };
+      const seen = await page(spec.session);
+      assert.ok(seen.text.includes("Lego 5521") && seen.text.includes("Sunny"), "the addressed specialist sees the card");
+      assert.ok(seen.text.includes("+998907770011"), "and the switched-on phone");
+      assert.ok(!seen.text.includes("hidden.7781@example.test"), "but not the e-mail left off");
+      for (const cookie of [otherSpec.session, stranger.session]) {
+        const other = await page(cookie);
+        assert.ok(!other.text.includes("Lego 5521") && !other.text.includes("+998907770011"), "no one else sees the card or the contacts");
+      }
+      // A declined request stops the sharing.
+      assert.equal((await post(`/api/requests/${created.json.id}/status`, { action: "decline", reason: "Busy" }, { cookie: spec.session })).status, 200);
+      const after = await page(spec.session);
+      assert.ok(!after.text.includes("Lego 5521") && !after.text.includes("+998907770011"), "nothing after declining");
+    });
 
     test("a new request notifies the specialist; status changes notify the other side, never the actor", async () => {
       const spec = await publishedSpecialist();
@@ -1832,6 +1940,36 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal(await del(`/api/children/${created.json.id}`, parent.session), 200);
     });
 
+    test("parent questionnaire: needs a child, stores own answers only, and children take city, interests and education", async () => {
+      const parent = await register();
+      const other = await register();
+      const q = {
+        city: "tashkent", firstName: "Dilnoza", lastName: "Karimova", district: "Yunusabad", contactPhone: "+998 90 123 45 67",
+        contactEmail: "d@example.test", relation: "mother", goals: ["tutor"], opportunities: ["mentoring"], locale: "uz",
+      };
+      const first = await post("/api/profile/onboarding", q, { cookie: parent.session });
+      assert.deepEqual([first.status, first.json?.error?.code], [400, "children_required"]);
+      const child = await post("/api/children", { label: "Sun", birthYear: new Date().getUTCFullYear() - 8, directions: [], city: "samarkand", interests: "Lego", education: "School, 2nd grade" }, { cookie: parent.session });
+      assert.equal(child.status, 201, child.text);
+      const kid = (await db.query("SELECT city, interests, education FROM child_profiles WHERE id = $1", [child.json.id])).rows[0];
+      assert.deepEqual(kid, { city: "samarkand", interests: "Lego", education: "School, 2nd grade" });
+      assert.equal((await post("/api/children", { label: "X", birthYear: new Date().getUTCFullYear() - 8, directions: [], city: "atlantis" }, { cookie: parent.session })).status, 400);
+      const bad = await post("/api/profile/onboarding", { ...q, relation: "uncle" }, { cookie: parent.session });
+      assert.deepEqual([bad.status, bad.json?.error?.field], [400, "relation"]);
+      const saved = await post("/api/profile/onboarding", q, { cookie: parent.session });
+      assert.equal(saved.status, 200, saved.text);
+      const row = (await db.query(
+        "SELECT p.relation, p.goals, p.opportunities, p.contact_phone, p.district, u.display_name, u.locale FROM parent_profiles p JOIN users u ON u.id = p.user_id WHERE u.email = $1",
+        [parent.email],
+      )).rows[0];
+      assert.deepEqual(row, { relation: "mother", goals: ["tutor"], opportunities: ["mentoring"], contact_phone: "+998901234567", district: "Yunusabad", display_name: "Dilnoza Karimova", locale: "uz" });
+      // Another parent's save never touches this row, and their own needs their own child.
+      assert.equal((await post("/api/profile/onboarding", { ...q, firstName: "Other" }, { cookie: other.session })).json?.error?.code, "children_required");
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM parent_profiles p JOIN users u ON u.id = p.user_id WHERE u.email = $1", [other.email])).rows[0].n, 0);
+      const page = await (await fetch(`${BASE}/ru/settings`, { headers: { Cookie: other.session } })).text();
+      assert.ok(!page.includes("Yunusabad") && !page.includes("Lego"), "nothing of another family is shown");
+    });
+
     test("a child's weekly availability: the parent sets, changes and clears it; nobody else reads or changes it", async () => {
       const parent = await register();
       const other = await register();
@@ -1892,7 +2030,8 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.deepEqual(await stored(), { availability: [{ day: 6, start: 600, end: 750 }], availability_tz: "Asia/Almaty" });
       assert.equal(await del(url, parent.session), 200);
       assert.deepEqual((await stored()).availability, []);
-      assert.ok(!(await get("/api/children?lang=ru", parent.session)).json.children.some((c) => c.id === child.json.id), "no schedule, nothing to prefill");
+      // Still listed (its card can go with a request), but with no schedule there is nothing to prefill.
+      assert.equal((await get("/api/children?lang=ru", parent.session)).json.children.find((c) => c.id === child.json.id)?.summary, "", "no schedule, nothing to prefill");
       assert.equal(await del(`/api/children/${child.json.id}`, parent.session), 200);
     });
 

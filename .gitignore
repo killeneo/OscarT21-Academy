@@ -10,3 +10,6 @@ coverage/
 !deploy/.env.production.example
 # production backups (personal data)
 backups/
+
+# Claude Code session worktrees (full copies of the repository)
+.claude/worktrees/

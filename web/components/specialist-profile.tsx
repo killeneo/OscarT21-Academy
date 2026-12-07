@@ -94,7 +94,12 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
         ) : null}
 
         <header className={styles.hero}>
-          <AvatarFace tone={tone} className={styles.avatar} />
+          {p.hasPhoto ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a session-checked image; no optimizer.
+            <img src={`/api/specialists/${p.id}/photo`} alt={fill(pm.details.photoAlt, { name: p.displayName })} className={styles.photo} width={88} height={88} />
+          ) : (
+            <AvatarFace tone={tone} gender={p.gender} className={styles.avatar} />
+          )}
           <div className={styles.heroText}>
             <h1 className={styles.name}>{p.displayName}</h1>
             <DocumentTitle prefix={p.displayName} />
@@ -129,6 +134,22 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
                     {m.onboarding.education}
                   </h3>
                   <p className={styles.bio}>{p.education}</p>
+                </>
+              ) : null}
+              {p.skills ? (
+                <>
+                  <h3 className={cabinet.cardTitle} style={{ fontSize: "1.05rem", marginTop: 20 }}>
+                    {pm.details.skills}
+                  </h3>
+                  <p className={styles.bio}>{p.skills}</p>
+                </>
+              ) : null}
+              {p.interests ? (
+                <>
+                  <h3 className={cabinet.cardTitle} style={{ fontSize: "1.05rem", marginTop: 20 }}>
+                    {pm.details.interests}
+                  </h3>
+                  <p className={styles.bio}>{p.interests}</p>
                 </>
               ) : null}
               {badges ? <BadgeList m={m.badges} badges={badges} title={m.badges.profileTitle} /> : null}
@@ -225,7 +246,40 @@ async function Body({ lang, id: idPromise, searchParams }: { lang: Locale; id: P
                 <dt>{pm.ages}</dt>
                 <dd>{fill(pm.agesRange, { from: p.ageMin, to: p.ageMax })}</dd>
               </div>
+              {p.birthYear ? (
+                <div>
+                  <dt>{pm.details.birthYear}</dt>
+                  <dd>{p.birthYear}</dd>
+                </div>
+              ) : null}
             </dl>
+            {p.contacts.phone || p.contacts.telegram || p.contacts.email ? (
+              <section aria-labelledby="contacts-title" style={{ marginTop: 24 }}>
+                <h2 id="contacts-title" className={cabinet.cardTitle}>
+                  {pm.details.contacts}
+                </h2>
+                <ul className={styles.contacts}>
+                  {p.contacts.phone ? (
+                    <li>
+                      {pm.details.phone}: <a href={`tel:${p.contacts.phone}`}>{p.contacts.phone}</a>
+                    </li>
+                  ) : null}
+                  {p.contacts.telegram ? (
+                    <li>
+                      {pm.details.telegram}:{" "}
+                      <a href={`https://t.me/${p.contacts.telegram}`} rel="noopener noreferrer nofollow" target="_blank">
+                        @{p.contacts.telegram}
+                      </a>
+                    </li>
+                  ) : null}
+                  {p.contacts.email ? (
+                    <li>
+                      {pm.details.email}: <a href={`mailto:${p.contacts.email}`}>{p.contacts.email}</a>
+                    </li>
+                  ) : null}
+                </ul>
+              </section>
+            ) : null}
             {p.isOwn ? null : (
               <section aria-labelledby="request-title" style={{ marginTop: 24 }}>
                 <h2 id="request-title" className={cabinet.cardTitle}>

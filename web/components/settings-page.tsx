@@ -16,6 +16,7 @@ import { listCategories } from "@/lib/search/specialists";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
 import { OnboardingForm } from "./onboarding-form";
+import { ParentQuestionnaire } from "./parent-questionnaire";
 import { loadRoleProfile } from "./role-profile-data";
 import { AccountForm, PasswordForm } from "./settings-forms";
 import cabinet from "./cabinet.module.css";
@@ -185,7 +186,7 @@ async function Body({ lang }: { lang: Locale }) {
                 {m.parent.children.title}
               </h2>
               <p className={styles.cardIntro}>{m.parent.children.intro}</p>
-              <ChildrenEditor m={m.parent} items={children} categories={childCategories} currentYear={currentYear} max={MAX_CHILDREN} scheduleHref={`/${lang}/account`} />
+              <ChildrenEditor m={m.parent} items={children} categories={childCategories} currentYear={currentYear} max={MAX_CHILDREN} scheduleHref={`/${lang}/account`} geo={{ cities: m.search.cities, countries: m.search.countries }} />
             </section>
           ) : null}
 
@@ -228,6 +229,18 @@ async function Body({ lang }: { lang: Locale }) {
                   </a>
                 </p>
               ) : null}
+              {profile.parent ? (
+                <ParentQuestionnaire
+                  lang={lang}
+                  m={m.onboarding}
+                  auth={m.auth}
+                  cities={m.search.cities}
+                  countries={m.search.countries}
+                  localeLabels={Object.fromEntries(Object.entries(localeNames).map(([k, v]) => [k, v.name]))}
+                  initial={profile.parent}
+                  mode="settings"
+                />
+              ) : (
               <OnboardingForm
                 role={selfRole}
                 lang={lang}
@@ -242,6 +255,7 @@ async function Body({ lang }: { lang: Locale }) {
                 groups={m.badges.options.features}
                 needsVerification={!isClient(user) && user.email !== null && !user.emailVerified}
               />
+              )}
             </section>
           ) : (
             <section className={`${cabinet.card} ${styles.settingsWide}`}>

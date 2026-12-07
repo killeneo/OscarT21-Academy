@@ -9,9 +9,13 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.tes
 
 export type OwnBadges = Badges & { consentAt: Date | null };
 
-const COLS = `features, communication, roles, show_in_profile AS "showInProfile"`;
+const COLS = `features, communication, roles, conditions, show_in_profile AS "showInProfile"`;
 type Row = Badges & { consentAt?: Date | null };
-const toBadges = (r: Row): Badges => ({ features: r.features, communication: r.communication, roles: knownBadgeRoles(r.roles), showInProfile: r.showInProfile });
+const toBadges = (r: Row): Badges => ({
+  features: r.features, communication: r.communication, roles: knownBadgeRoles(r.roles), conditions: r.conditions ?? "", showInProfile: r.showInProfile,
+});
+/** A pool or a client inside a transaction. */
+type Queryable = { query: (sql: string, params?: unknown[]) => Promise<unknown> };
 
 /** The session user's own badges (individual or specialist). */
 export async function getOwnBadges(userId: string): Promise<OwnBadges> {
@@ -23,23 +27,23 @@ export async function getOwnBadges(userId: string): Promise<OwnBadges> {
  * Replaces the session user's own badges (already checked by `parseBadges`). Nothing ticked deletes the row, consent
  * included. Consent is kept (with its version and time) only while there are badges that need it.
  */
-export async function setOwnBadges(userId: string, b: BadgesInput, consentVersion: string): Promise<void> {
+export async function setOwnBadges(userId: string, b: BadgesInput, consentVersion: string, q: Queryable = db()): Promise<void> {
   if (isEmpty(b)) {
-    await clearOwnBadges(userId);
+    await clearOwnBadges(userId, q);
     return;
   }
   const version = needsConsent(b) ? consentVersion : null;
-  await db().query(
-    `INSERT INTO profile_badges (user_id, features, communication, roles, show_in_profile, consent_version, consent_at)
-     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)
-     ON CONFLICT (user_id) WHERE child_id IS NULL DO UPDATE SET features = $2, communication = $3, roles = $4, show_in_profile = $5,
-       consent_version = $6, consent_at = CASE WHEN $6::text IS NULL THEN NULL ELSE now() END, updated_at = now()`,
-    [userId, b.features, b.communication, b.roles, b.showInProfile, version],
+  await q.query(
+    `INSERT INTO profile_badges (user_id, features, communication, roles, conditions, show_in_profile, consent_version, consent_at)
+     VALUES ($1, $2, $3, $4, $7, $5, $6, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)
+     ON CONFLICT (user_id) WHERE child_id IS NULL DO UPDATE SET features = $2, communication = $3, roles = $4, conditions = $7,
+       show_in_profile = $5, consent_version = $6, consent_at = CASE WHEN $6::text IS NULL THEN NULL ELSE now() END, updated_at = now()`,
+    [userId, b.features, b.communication, b.roles, b.showInProfile, version, b.conditions],
   );
 }
 
-export async function clearOwnBadges(userId: string): Promise<void> {
-  await db().query("DELETE FROM profile_badges WHERE user_id = $1 AND child_id IS NULL", [userId]);
+export async function clearOwnBadges(userId: string, q: Queryable = db()): Promise<void> {
+  await q.query("DELETE FROM profile_badges WHERE user_id = $1 AND child_id IS NULL", [userId]);
 }
 
 /** Badges of all the parent's own children, by child id (children without badges are absent). */
@@ -79,7 +83,7 @@ export async function setChildBadges(parentId: string, childId: string, b: Badge
 export async function profileBadges(specialistProfileId: string): Promise<Badges | null> {
   if (!isUuid(specialistProfileId)) return null;
   const { rows } = await db().query<Row>(
-    `SELECT b.features, b.communication, b.roles, b.show_in_profile AS "showInProfile"
+    `SELECT b.features, b.communication, b.roles, b.conditions, b.show_in_profile AS "showInProfile"
        FROM profile_badges b JOIN specialist_profiles p ON p.user_id = b.user_id
       WHERE p.id = $1 AND b.child_id IS NULL AND b.show_in_profile`,
     [specialistProfileId],
@@ -107,7 +111,7 @@ export async function requestBadges(viewerId: string, requestId: string): Promis
   // The sender's own badges only on a request they sent for themself (ADR 0013: stored, not derived from a role).
   const self = own.rows[0].forSelf
     ? await db().query<Row>(
-        `SELECT b.features, b.communication, b.roles, b.show_in_profile AS "showInProfile"
+        `SELECT b.features, b.communication, b.roles, b.conditions, b.show_in_profile AS "showInProfile"
            FROM profile_badges b
           WHERE b.user_id = $1 AND b.child_id IS NULL AND b.show_in_profile`,
         [client],
@@ -115,9 +119,10 @@ export async function requestBadges(viewerId: string, requestId: string): Promis
     : { rows: [] as Row[] };
   const kids = await db().query<Row & { label: string }>(
     `SELECT DISTINCT ON (c.id) c.label, b.features, b.communication, b.roles, b.show_in_profile AS "showInProfile"
-       FROM lesson_series s JOIN child_profiles c ON c.id = s.child_id AND c.parent_user_id = $2
-       JOIN profile_badges b ON b.child_id = c.id AND b.user_id = $2
-      WHERE s.request_id = $1 AND b.show_in_profile
+       FROM child_profiles c JOIN profile_badges b ON b.child_id = c.id AND b.user_id = $2
+      WHERE c.parent_user_id = $2 AND b.show_in_profile
+        AND (c.id IN (SELECT s.child_id FROM lesson_series s WHERE s.request_id = $1)
+             OR c.id IN (SELECT r.child_id FROM service_requests r WHERE r.id = $1 AND r.status NOT IN ('declined', 'cancelled')))
       ORDER BY c.id`,
     [requestId, client],
   );

@@ -26,6 +26,8 @@ export type SpecialistCard = {
   isDemo: boolean;
   /** The owner's professional roles (ADR 0013), in list order; empty for demo profiles. Never disability data. */
   roles: PersonRole[];
+  /** Picks the illustrated figure shown in place of a photo; null when not given. */
+  gender: "male" | "female" | null;
 };
 
 export type Category = { slug: string; name: Record<string, string> };
@@ -166,7 +168,7 @@ export async function searchSpecialists(f: SearchFilters, childCells: number[] |
   const { rows } = await db().query(
     `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.city, p.formats,
             p.price_from, p.price_to, p.experience_years, p.age_min, p.age_max,
-            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo,
+            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo, p.gender,
             ${professionalRolesSql("p.user_id")} AS roles,
             count(*) OVER() AS total
        FROM specialist_profiles p
@@ -206,6 +208,7 @@ function toCard(r: any): SpecialistCard {
     verified: r.verification_status === "confirmed",
     isDemo: r.is_demo,
     roles: (r.roles ?? []).filter(isPersonRole),
+    gender: r.gender === "male" || r.gender === "female" ? r.gender : null,
   };
 }
 
@@ -215,6 +218,14 @@ export type SpecialistProfile = SpecialistCard & {
   education: string;
   /** Child needs the specialist works with (fixed list), shown on the profile. */
   childNeeds: string[];
+  skills: string;
+  interests: string;
+  /** Only when the specialist chose to show it. */
+  birthYear: number | null;
+  /** Contacts the specialist chose to show (each has its own switch); every signed-in user sees those. */
+  contacts: { phone: string; telegram: string; email: string };
+  /** An approved photo exists (served by /api/specialists/[id]/photo). */
+  hasPhoto: boolean;
   /** Visible in the catalog. An owner may look at their own profile before that (preview). */
   isPublished: boolean;
   isOwn: boolean;
@@ -224,15 +235,21 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * One specialist profile for the profile page. Only published profiles are returned, except the viewer's own
- * (preview). Never selects contact data, the owner's user id or anything from the users table.
+ * (preview). Never selects the owner's user id or anything from the users table; the only contacts are the public
+ * ones the specialist typed into the questionnaire.
  */
 export async function getSpecialistProfile(id: string, viewerId: string): Promise<SpecialistProfile | null> {
   if (!UUID_RE.test(id)) return null;
   const { rows } = await db().query(
     `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.bio, p.education, p.city, p.formats,
             p.price_from, p.price_to, p.experience_years, p.age_min, p.age_max,
-            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo,
-            ${professionalRolesSql("p.user_id")} AS roles, p.is_published, p.child_needs,
+            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo, p.gender,
+            ${professionalRolesSql("p.user_id")} AS roles, p.is_published, p.child_needs, p.skills, p.interests,
+            CASE WHEN p.show_birth_year THEN p.birth_year END AS birth_year,
+            CASE WHEN p.show_contact_phone THEN p.contact_phone ELSE '' END AS contact_phone,
+            CASE WHEN p.show_contact_telegram THEN p.contact_telegram ELSE '' END AS contact_telegram,
+            CASE WHEN p.show_contact_email THEN p.contact_email ELSE '' END AS contact_email,
+            p.photo_id IS NOT NULL AS has_photo,
             (p.user_id IS NOT NULL AND p.user_id = $2::uuid) AS is_own
        FROM specialist_profiles p
        JOIN specialist_categories c ON c.slug = p.category
@@ -240,7 +257,13 @@ export async function getSpecialistProfile(id: string, viewerId: string): Promis
     [id, viewerId],
   );
   const r = rows[0];
-  return r ? { ...toCard(r), bio: r.bio, education: r.education, childNeeds: r.child_needs, isPublished: r.is_published, isOwn: r.is_own } : null;
+  return r
+    ? {
+        ...toCard(r), bio: r.bio, education: r.education, childNeeds: r.child_needs, isPublished: r.is_published, isOwn: r.is_own,
+        skills: r.skills, interests: r.interests, birthYear: r.birth_year ?? null,
+        contacts: { phone: r.contact_phone, telegram: r.contact_telegram, email: r.contact_email }, hasPhoto: r.has_photo,
+      }
+    : null;
 }
 
 /** Id of the viewer's own specialist profile (for "view my profile" links), or null. */
@@ -265,7 +288,7 @@ export async function getSpecialistsForCompare(ids: string[]): Promise<CompareSp
   const { rows } = await db().query(
     `SELECT p.id, p.display_name, p.category, c.name AS category_name, p.headline, p.city, p.formats,
             p.price_from, p.price_to, p.experience_years, p.age_min, p.age_max,
-            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo,
+            p.rating_avg::float8 AS rating_avg, p.reviews_count, p.verification_status, p.is_demo, p.gender,
             ${professionalRolesSql("p.user_id")} AS roles,
             (SELECT count(*)::int FROM specialist_services s WHERE s.specialist_profile_id = p.id) AS services_count,
             (SELECT min(s.price) FROM specialist_services s WHERE s.specialist_profile_id = p.id) AS min_service_price

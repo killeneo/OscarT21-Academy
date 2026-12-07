@@ -158,7 +158,7 @@ export type ChildRow = ChildInput & { id: string; availability: Availability };
 
 export async function listChildren(userId: string): Promise<ChildRow[]> {
   const { rows } = await db().query<ChildInput & { id: string; slots: unknown; tz: string }>(
-    `SELECT id, label, birth_year AS "birthYear", directions, needs, needs_other AS "needsOther", availability AS slots, availability_tz AS tz
+    `SELECT id, label, birth_year AS "birthYear", directions, needs, needs_other AS "needsOther", city, interests, education, availability AS slots, availability_tz AS tz
        FROM child_profiles WHERE parent_user_id = $1 ORDER BY created_at, id`,
     [userId],
   );
@@ -237,8 +237,9 @@ export async function createChild(userId: string, input: ChildInput): Promise<Re
     const n = await c.query<{ n: number }>("SELECT count(*)::int AS n FROM child_profiles WHERE parent_user_id = $1", [userId]);
     if (n.rows[0].n >= MAX_CHILDREN) return { ok: false, error: "limit" };
     const r = await c.query<{ id: string }>(
-      "INSERT INTO child_profiles (parent_user_id, label, birth_year, directions, needs, needs_other) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-      [userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther],
+      `INSERT INTO child_profiles (parent_user_id, label, birth_year, directions, needs, needs_other, city, interests, education)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther, input.city, input.interests, input.education],
     );
     return { ok: true, value: { id: r.rows[0].id } };
   });
@@ -247,8 +248,9 @@ export async function createChild(userId: string, input: ChildInput): Promise<Re
 export async function updateChild(userId: string, id: string, input: ChildInput): Promise<Result<null>> {
   if (!isUuid(id)) return { ok: false, error: "not_found" };
   const r = await db().query(
-    "UPDATE child_profiles SET label = $3, birth_year = $4, directions = $5, needs = $6, needs_other = $7, updated_at = now() WHERE id = $1 AND parent_user_id = $2",
-    [id, userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther],
+    `UPDATE child_profiles SET label = $3, birth_year = $4, directions = $5, needs = $6, needs_other = $7, city = $8, interests = $9,
+            education = $10, updated_at = now() WHERE id = $1 AND parent_user_id = $2`,
+    [id, userId, input.label, input.birthYear, input.directions, input.needs, input.needsOther, input.city, input.interests, input.education],
   );
   return r.rowCount ? { ok: true, value: null } : { ok: false, error: "not_found" };
 }
