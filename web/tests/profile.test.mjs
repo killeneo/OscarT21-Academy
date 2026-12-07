@@ -23,7 +23,7 @@ const specialist = {
 test("parent questionnaire: all required except opportunities; lists are fixed", () => {
   const p = {
     city: "tashkent", firstName: " Dilnoza ", lastName: "Karimova", district: "Yunusabad", contactPhone: "90 123 45 67", contactEmail: "d@example.uz",
-    relation: "mother", goals: ["tutor", "education", "tutor"], locale: "uz", showContactPhone: true,
+    relation: "mother", gender: "female", goals: ["tutor", "education", "tutor"], locale: "uz", showContactPhone: true,
   };
   const r = parseOnboarding("parent", p, isCity);
   assert.equal(r.ok, true);
@@ -31,7 +31,7 @@ test("parent questionnaire: all required except opportunities; lists are fixed",
     city: "tashkent",
     questionnaire: {
       firstName: "Dilnoza", lastName: "Karimova", district: "Yunusabad", contactPhone: "+998901234567", contactEmail: "d@example.uz",
-      showContactPhone: true, showContactEmail: false, relation: "mother", goals: ["education", "tutor"], opportunities: [], locale: "uz",
+      showContactPhone: true, showContactEmail: false, relation: "mother", gender: "female", goals: ["education", "tutor"], opportunities: [], locale: "uz",
     },
   });
   assert.deepEqual(parseParentQuestionnaire({ ...p, opportunities: ["mentoring", "events"] }).data.opportunities, ["events", "mentoring"]);
@@ -47,6 +47,8 @@ test("parent questionnaire: all required except opportunities; lists are fixed",
   assert.equal(field({ locale: "fr" }), "locale");
   assert.equal(field({ relation: "uncle" }), "relation");
   assert.equal(field({ relation: undefined }), "relation");
+  assert.equal(field({ gender: undefined }), "gender");
+  assert.equal(field({ gender: "other" }), "gender");
   assert.equal(field({ goals: [] }), "goals");
   assert.equal(field({ goals: ["tutor", "money"] }), "goals");
   assert.equal(field({ opportunities: ["fame"] }), "opportunities");
@@ -54,7 +56,9 @@ test("parent questionnaire: all required except opportunities; lists are fixed",
   assert.deepEqual(parseOnboarding("parent", { ...p, city: "atlantis" }, isCity), { ok: false });
   // Without the questionnaire (sign-up step, older client) a parent still gives only a city; an individual never has it.
   assert.deepEqual(parseOnboarding("parent", { city: "tashkent" }, isCity).data, { city: "tashkent" });
-  assert.deepEqual(parseOnboarding("individual", p, isCity).data, { city: "tashkent" });
+  assert.deepEqual(parseOnboarding("individual", p, isCity).data, { city: "tashkent", gender: "female" });
+  assert.deepEqual(parseOnboarding("individual", { city: "tashkent" }, isCity).data, { city: "tashkent" }, "no gender sent: the stored one stays");
+  assert.deepEqual(parseOnboarding("individual", { city: "tashkent", gender: "x" }, isCity), { ok: false, field: "gender" });
 });
 
 test("parent needs only a known city", () => {

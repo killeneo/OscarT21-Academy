@@ -1200,7 +1200,6 @@ export const kaa: Messages = {
         opportunities: "Shańaraqtıń múmkinshilikleri",
         children: "Bala yamasa qáwenderliktegi bala",
       },
-      photoHint: "Súwret júklew házirshe qoljetimli emes. Súwret ornına sızılma kórsetiledi.",
       district: "Rayon",
       contactsHint: "Telefon hám pochta baylanıs ushın kerek. Hár bir kontaktı arza jibergen qánigelerińizge kórsetiwge ruqsat bere alasız.",
       email: "Elektron pochta",

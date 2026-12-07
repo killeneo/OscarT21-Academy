@@ -28,7 +28,7 @@ export type RoleProfileData = {
 async function loadParent(user: SessionUser, city: string): Promise<ParentInitial> {
   const { rows } = await db().query(
     `SELECT p.first_name, p.last_name, p.district, p.contact_phone, p.contact_email, p.show_contact_phone, p.show_contact_email,
-            p.relation, p.goals, p.opportunities, u.locale
+            p.relation, p.goals, p.opportunities, u.locale, u.gender
        FROM users u LEFT JOIN parent_profiles p ON p.user_id = u.id WHERE u.id = $1`,
     [user.id],
   );
@@ -44,6 +44,7 @@ async function loadParent(user: SessionUser, city: string): Promise<ParentInitia
     showContactPhone: r.show_contact_phone ?? false,
     showContactEmail: r.show_contact_email ?? false,
     relation: r.relation ?? "",
+    gender: r.gender ?? "",
     goals: r.goals ?? [],
     opportunities: r.opportunities ?? [],
     locale: r.locale ?? "",
@@ -57,8 +58,9 @@ export async function loadRoleProfile(user: SessionUser, lang: Locale): Promise<
   const initial: OnboardingInitial = { ...EMPTY, displayName: user.displayName, firstName: (first ?? "").slice(0, 60), lastName: rest.join(" ").slice(0, 60) };
   let lock: ProfileLock = "none";
   let specialistProfileId: string | null = null;
-  const u = await db().query<{ city: string | null }>("SELECT city FROM users WHERE id = $1", [user.id]);
+  const u = await db().query<{ city: string | null; gender: string | null }>("SELECT city, gender FROM users WHERE id = $1", [user.id]);
   initial.city = u.rows[0]?.city ?? "";
+  initial.gender = u.rows[0]?.gender ?? "";
 
   if (isOrganization(user)) {
     const o = await db().query<{ name: string; org_type: string; city: string; audiences: OnboardingInitial["audiences"] }>(
@@ -89,7 +91,7 @@ export async function loadRoleProfile(user: SessionUser, lang: Locale): Promise<
         ageMin: String(row.age_min), ageMax: String(row.age_max), headline: row.headline, bio: row.bio,
         education: row.education, workplace: row.workplace, qualification: row.qualification,
         firstName: row.first_name, lastName: row.last_name, birthYear: row.birth_year === null ? "" : String(row.birth_year),
-        showBirthYear: row.show_birth_year, gender: row.gender ?? "", contactPhone: row.contact_phone, contactTelegram: row.contact_telegram,
+        showBirthYear: row.show_birth_year, gender: row.gender ?? initial.gender, contactPhone: row.contact_phone, contactTelegram: row.contact_telegram,
         contactEmail: row.contact_email, skills: row.skills, interests: row.interests,
         showContactPhone: row.show_contact_phone, showContactTelegram: row.show_contact_telegram, showContactEmail: row.show_contact_email,
         photo: row.has_pending_photo ? "pending" : row.has_photo ? "approved" : "none",

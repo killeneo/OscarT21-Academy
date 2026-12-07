@@ -46,7 +46,7 @@ async function prepare(file: File): Promise<Blob | null> {
  * The profile photo of the own specialist profile: upload (sent at once, it waits for a moderator), replace, remove.
  * Needs a saved profile; before that only a hint is shown. Status is said in text, never by the picture alone.
  */
-export function PhotoField({ m, profileId, initial, gender, disabled, hint }: { m: PM; profileId: string | null; initial: PhotoState; gender: "male" | "female" | null; disabled: boolean; hint?: string }) {
+export function PhotoField({ m, profileId, initial, gender, disabled, hint }: { m: PM; profileId: string | null; initial: PhotoState; gender: "male" | "female" | null; disabled: boolean; hint?: string | null }) {
   const uid = useId();
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<PhotoState>(initial);
@@ -107,13 +107,15 @@ export function PhotoField({ m, profileId, initial, gender, disabled, hint }: { 
   const src = profileId && state !== "none" ? `/api/specialists/${profileId}/photo?${state === "pending" ? "pending=1&" : ""}v=${version}` : null;
 
   return (
-    <div className={styles.field} role="group" aria-labelledby={`${uid}-l`} aria-describedby={`${uid}-h ${uid}-s`}>
+    <div className={styles.field} role="group" aria-labelledby={`${uid}-l`} aria-describedby={hint === null ? `${uid}-s` : `${uid}-h ${uid}-s`}>
       <span id={`${uid}-l`} className={styles.legend}>
         {m.label} <span className={styles.optional}>({m.optional})</span>
       </span>
-      <p id={`${uid}-h`} className={styles.hint}>
-        {!UPLOAD_ENABLED ? (hint ?? m.unavailableHint) : profileId ? m.hint : m.saveFirst}
-      </p>
+      {hint === null ? null : (
+        <p id={`${uid}-h`} className={styles.hint}>
+          {!UPLOAD_ENABLED ? (hint ?? m.unavailableHint) : profileId ? m.hint : m.saveFirst}
+        </p>
+      )}
       <div className={styles.photoRow}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element -- a private, session-checked image; no optimizer.

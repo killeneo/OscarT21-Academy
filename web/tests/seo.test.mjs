@@ -6,11 +6,13 @@ import { describe, test } from "node:test";
 import { jsonLdScript, landingJsonLd, titleTagline } from "../lib/seo.ts";
 import { en } from "../lib/i18n/en.ts";
 import { kaa } from "../lib/i18n/kaa.ts";
+import { kk } from "../lib/i18n/kk.ts";
+import { ky } from "../lib/i18n/ky.ts";
 import { ru } from "../lib/i18n/ru.ts";
 import { uzCyrl } from "../lib/i18n/uz-cyrl.ts";
 import { uz } from "../lib/i18n/uz.ts";
 
-const LOCALES = { ru, uz, "uz-cyrl": uzCyrl, kaa, en };
+const LOCALES = { ru, uz, "uz-cyrl": uzCyrl, kaa, ky, kk, en };
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 
 test("landing structured data names the organization and the website", () => {

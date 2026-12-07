@@ -1199,7 +1199,6 @@ export const en: Messages = {
         opportunities: "What the family can offer",
         children: "Child or ward",
       },
-      photoHint: "Photo upload is not available yet. A drawing is shown instead of a photo.",
       district: "District",
       contactsHint: "Phone and e-mail are needed to reach you. Each contact can be shown to specialists you send a request to.",
       email: "E-mail",

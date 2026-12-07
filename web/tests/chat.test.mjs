@@ -82,6 +82,8 @@ test("translation targets follow the interface language; Karakalpak falls back t
   const { targetFor, sameLanguage, dailyLimit } = await import("../lib/translate/langs.ts");
   assert.deepEqual(targetFor("ru"), { provider: "ru", html: "ru", fallback: false });
   assert.deepEqual(targetFor("uz-cyrl"), { provider: "uzbcyr", html: "uz-Cyrl", fallback: false });
+  assert.deepEqual(targetFor("ky"), { provider: "ky", html: "ky", fallback: false });
+  assert.deepEqual(targetFor("kk"), { provider: "kk", html: "kk", fallback: false });
   assert.deepEqual(targetFor("kaa"), { provider: "uz", html: "uz", fallback: true });
   assert.equal(targetFor("de"), null);
   assert.equal(sameLanguage("ru", "ru"), true);

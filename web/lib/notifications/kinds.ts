@@ -4,7 +4,7 @@ export const NOTIFICATION_KINDS = ["request_new", "request_status", "request_mes
   "lesson_booked", "lesson_cancelled", "diary_entry", "complaint_decision"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const NOTIFICATIONS_PAGE_SIZE = 20;
-export const EMAIL_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "en"] as const;
+export const EMAIL_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "ky", "kk", "en"] as const;
 export type EmailLocale = (typeof EMAIL_LOCALES)[number];
 
 /** A notification to create: who gets it, what happened, about which object, the new status (a code, never text). */

@@ -1,4 +1,5 @@
 import { db } from "@/lib/auth/db";
+import type { PoolClient } from "pg";
 import { fail, hasSameOrigin, ok, readJson } from "@/lib/auth/http";
 import { allow } from "@/lib/auth/rate-limit";
 import { BADGES_CONSENT_VERSION } from "@/lib/auth/config";
@@ -75,11 +76,14 @@ export async function POST(req: Request) {
            q.relation, q.goals, q.opportunities],
         );
         await client.query(
-          "UPDATE users SET city = $2, display_name = $3, locale = coalesce($4, locale), updated_at = now() WHERE id = $1",
-          [user.id, parsed.data.city, `${q.firstName} ${q.lastName}`.slice(0, 80), q.locale],
+          "UPDATE users SET city = $2, display_name = $3, locale = coalesce($4, locale), gender = $5, updated_at = now() WHERE id = $1",
+          [user.id, parsed.data.city, `${q.firstName} ${q.lastName}`.slice(0, 80), q.locale, q.gender],
         );
+        await syncSpecialistGender(client, user.id, q.gender);
       } else if (parsed.role === "parent" || parsed.role === "individual") {
-        await client.query("UPDATE users SET city = $2, updated_at = now() WHERE id = $1", [user.id, parsed.data.city]);
+        const gender = parsed.data.gender ?? null;
+        await client.query("UPDATE users SET city = $2, gender = coalesce($3, gender), updated_at = now() WHERE id = $1", [user.id, parsed.data.city, gender]);
+        if (gender) await syncSpecialistGender(client, user.id, gender);
       } else if (parsed.role === "organization") {
         const d = parsed.data;
         // Same rules as the organization cabinet: a blocked profile is locked, and an approved one whose name or type
@@ -159,7 +163,8 @@ export async function POST(req: Request) {
              d.showContactPhone, d.showContactTelegram, d.showContactEmail, d.gender],
           );
         }
-        await client.query("UPDATE users SET city = $2, updated_at = now() WHERE id = $1", [user.id, d.city]);
+        // One gender per person: the account keeps the same value as the specialist profile.
+        await client.query("UPDATE users SET city = $2, gender = coalesce($3, gender), updated_at = now() WHERE id = $1", [user.id, d.city, d.gender]);
         if (badges) await setOwnBadges(user.id, badges, BADGES_CONSENT_VERSION, client);
         // Last: removing the last professional role also takes the profile just saved out of the catalog.
         if (roles) {
@@ -186,4 +191,12 @@ export async function POST(req: Request) {
     console.error("onboarding failed:", err instanceof Error ? err.message : "unknown error");
     return fail("server_error", 500);
   }
+}
+
+/**
+ * One gender per person (migration 0038): a gender given in the parent or individual profile is copied to the same
+ * person's specialist profile, if there is one, so the catalog shows the same figure.
+ */
+async function syncSpecialistGender(client: PoolClient, userId: string, gender: string) {
+  await client.query("UPDATE specialist_profiles SET gender = $2, updated_at = now() WHERE user_id = $1 AND gender IS DISTINCT FROM $2", [userId, gender]);
 }

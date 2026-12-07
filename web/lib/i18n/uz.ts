@@ -1200,7 +1200,6 @@ export const uz: Messages = {
         opportunities: "Oilaning imkoniyatlari",
         children: "Farzand yoki vasiylikdagi bola",
       },
-      photoHint: "Surat yuklaş hozirça mavjud emas. Surat órniga rasm kórsatiladi.",
       district: "Tuman",
       contactsHint: "Telefon va poçta aloqa uçun kerak. Har bir kontaktni ariza yuborgan mutaxassislaringizga kórsatişga ruxsat berişingiz mumkin.",
       email: "Elektron poçta",

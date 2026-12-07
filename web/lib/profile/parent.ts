@@ -17,7 +17,7 @@ export type FamilyOpportunity = (typeof FAMILY_OPPORTUNITIES)[number];
 export const DISTRICT_MAX = 100;
 
 /** Interface languages a parent can choose as preferred (the same list as lib/i18n `locales`). */
-export const PARENT_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "en"] as const;
+export const PARENT_LOCALES = ["ru", "uz", "uz-cyrl", "kaa", "ky", "kk", "en"] as const;
 
 /** The illustrated figure shown in place of a photo: picked from the relation where it says a gender. */
 export const relationGender = (r: string): "male" | "female" | null => (r === "mother" ? "female" : r === "father" ? "male" : null);

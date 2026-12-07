@@ -5,7 +5,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { Messages } from "@/lib/i18n";
 import { FAMILY_GOALS, FAMILY_OPPORTUNITIES, PARENT_LOCALES, PARENT_RELATIONS, relationGender } from "@/lib/profile/parent";
 import { CityOptions } from "./city-options";
-import { Section } from "./onboarding-form";
+import { GenderField, Section } from "./onboarding-form";
 import { PhotoField } from "./photo-field";
 import styles from "./auth.module.css";
 
@@ -20,6 +20,8 @@ export type ParentInitial = {
   showContactEmail: boolean;
   /** "" until chosen. */
   relation: string;
+  /** "male" | "female", "" until chosen. */
+  gender: string;
   goals: string[];
   opportunities: string[];
   /** The interface language, "" when none is stored. */
@@ -51,6 +53,7 @@ export function ParentQuestionnaire({ lang, m, auth, cities, countries, localeLa
   const q = m.parentQ;
   const formId = `${uid}-form`;
   const [relation, setRelation] = useState(initial.relation);
+  const [gender, setGender] = useState(initial.gender);
   const [showPhone, setShowPhone] = useState(initial.showContactPhone);
   const [showEmail, setShowEmail] = useState(initial.showContactEmail);
   const [pending, setPending] = useState(false);
@@ -99,6 +102,7 @@ export function ParentQuestionnaire({ lang, m, auth, cities, countries, localeLa
       showContactEmail: showEmail,
       locale,
       relation,
+      gender,
       goals,
       opportunities: f.getAll("opportunities").map(String),
     };
@@ -202,7 +206,16 @@ export function ParentQuestionnaire({ lang, m, auth, cities, countries, localeLa
               </div>
             </div>
 
-            <PhotoField m={m.photo} profileId={null} initial="none" gender={relationGender(relation)} disabled hint={q.photoHint} />
+            <PhotoField
+              m={m.photo}
+              profileId={null}
+              initial="none"
+              gender={gender === "male" || gender === "female" ? gender : relationGender(relation)}
+              disabled
+              hint={null}
+            />
+
+            <GenderField m={m.gender} value={gender} onChange={setGender} />
 
             <div className={styles.twoCols}>
               <div className={styles.field}>

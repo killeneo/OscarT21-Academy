@@ -41,8 +41,11 @@ export type SpecialistInput = {
   workplace: string;
   qualification: string;
 };
-/** `questionnaire`: absent when only the city is sent (sign-up step, an individual, an older client). */
-export type ParentInput = { city: string; questionnaire?: ParentQuestionnaire };
+/**
+ * `questionnaire`: absent when only the city is sent (sign-up step, an individual, an older client).
+ * `gender`: an individual's figure in place of a photo; undefined when not sent (keep the stored one).
+ */
+export type ParentInput = { city: string; questionnaire?: ParentQuestionnaire; gender?: Gender };
 export type ParentQuestionnaire = {
   firstName: string;
   lastName: string;
@@ -52,6 +55,8 @@ export type ParentQuestionnaire = {
   showContactPhone: boolean;
   showContactEmail: boolean;
   relation: ParentRelation;
+  /** Picks the figure shown in place of a photo. */
+  gender: Gender;
   goals: FamilyGoal[];
   opportunities: FamilyOpportunity[];
   /** Interface language; null: keep the stored one. */
@@ -167,6 +172,7 @@ export function parseParentQuestionnaire(body: Record<string, unknown>): { ok: t
   const contactPhone = parsePhone(body.contactPhone);
   const contactEmail = parseContactEmail(body.contactEmail);
   const relation = PARENT_RELATIONS.find((r) => r === body.relation) ?? null;
+  const gender = isGender(body.gender) ? body.gender : null;
   const goals = subset(body.goals, FAMILY_GOALS);
   const opportunities = subset(body.opportunities, FAMILY_OPPORTUNITIES);
   const locale = body.locale === undefined || body.locale === null || body.locale === "" ? null : (PARENT_LOCALES.find((l) => l === body.locale) ?? undefined);
@@ -180,6 +186,7 @@ export function parseParentQuestionnaire(body: Record<string, unknown>): { ok: t
     ["contactEmail", !contactEmail],
     ["locale", locale === undefined],
     ["relation", relation === null],
+    ["gender", gender === null],
     ["goals", goals === null || goals.length === 0],
     ["opportunities", opportunities === null],
     ["showContactPhone", typeof showPhone !== "boolean"],
@@ -187,12 +194,12 @@ export function parseParentQuestionnaire(body: Record<string, unknown>): { ok: t
   ];
   const bad = checks.find(([, invalid]) => invalid);
   if (bad || firstName === null || lastName === null || district === null || !contactPhone || !contactEmail || locale === undefined ||
-      relation === null || !goals || !opportunities || typeof showPhone !== "boolean" || typeof showEmail !== "boolean") {
+      relation === null || gender === null || !goals || !opportunities || typeof showPhone !== "boolean" || typeof showEmail !== "boolean") {
     return { ok: false, field: bad?.[0] ?? "" };
   }
   return {
     ok: true,
-    data: { firstName, lastName, district, contactPhone, contactEmail, showContactPhone: showPhone, showContactEmail: showEmail, relation, goals, opportunities, locale },
+    data: { firstName, lastName, district, contactPhone, contactEmail, showContactPhone: showPhone, showContactEmail: showEmail, relation, gender, goals, opportunities, locale },
   };
 }
 
@@ -206,7 +213,11 @@ export function parseOnboarding(role: Role, body: Record<string, unknown>, isCit
     const q = parseParentQuestionnaire(body);
     return q.ok ? { ok: true, role, data: { city, questionnaire: q.data } } : q;
   }
-  if (role === "parent" || role === "individual") return { ok: true, role, data: { city } };
+  if (role === "parent") return { ok: true, role, data: { city } };
+  if (role === "individual") {
+    if (body.gender === undefined) return { ok: true, role, data: { city } };
+    return isGender(body.gender) ? { ok: true, role, data: { city, gender: body.gender } } : { ok: false, field: "gender" };
+  }
 
   if (role === "organization") {
     const name = text(body.name, 1, 160);

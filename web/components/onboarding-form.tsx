@@ -120,6 +120,24 @@ export function Section({ id, title, intro, children }: { id: string; title: str
   );
 }
 
+/** Gender of a person profile, М / Ж: picks the figure shown in place of a photo. Required wherever it is shown. */
+export function GenderField({ m, value, onChange, disabled }: { m: Messages["onboarding"]["gender"]; value: string; onChange: (g: "male" | "female") => void; disabled?: boolean }) {
+  return (
+    <fieldset className={styles.field} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <legend className={styles.legend}>{m.legend}</legend>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+        {(["male", "female"] as const).map((g) => (
+          <label key={g} className={styles.checkLine}>
+            {/* The visible letter is short; the accessible name says the whole word. */}
+            <input type="radio" name="gender" value={g} checked={value === g} onChange={() => onChange(g)} required disabled={disabled} aria-label={m[g]} />
+            <span aria-hidden="true">{m.short[g]}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function OnboardingForm({ role, lang, m, auth, cities, countries, categories, initial, lock, mode, needsVerification, groups, offerPending, extras, documents }: Props) {
   const router = useRouter();
   const uid = useId();
@@ -167,6 +185,7 @@ export function OnboardingForm({ role, lang, m, auth, cities, countries, categor
   async function save(formEl: HTMLFormElement, toDocuments: boolean): Promise<boolean> {
     const form = new FormData(formEl);
     const payload: Record<string, unknown> = { city: String(form.get("city") ?? "") };
+    if (role === "individual") payload.gender = gender || null;
     if (role === "organization") {
       payload.name = String(form.get("name") ?? "");
       payload.orgType = String(form.get("orgType") ?? "");
@@ -355,6 +374,8 @@ export function OnboardingForm({ role, lang, m, auth, cities, countries, categor
 
           {specialist ? null : cityField}
 
+          {role === "individual" ? <GenderField m={m.gender} value={gender} onChange={setGender} /> : null}
+
           {specialist ? (
             <>
               <Section id={`${uid}-s1`} title={m.sections.personal}>
@@ -395,18 +416,7 @@ export function OnboardingForm({ role, lang, m, auth, cities, countries, categor
                   </label>
                 </div>
 
-                <fieldset className={styles.field} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-                  <legend className={styles.legend}>{m.gender.legend}</legend>
-                  <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-                    {(["male", "female"] as const).map((g) => (
-                      <label key={g} className={styles.checkLine}>
-                        {/* The visible letter is short; the accessible name says the whole word. */}
-                        <input type="radio" name="gender" value={g} checked={gender === g} onChange={() => setGender(g)} required aria-label={m.gender[g]} />
-                        <span aria-hidden="true">{m.gender.short[g]}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <GenderField m={m.gender} value={gender} onChange={setGender} />
 
                 {cityField}
 

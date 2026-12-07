@@ -313,7 +313,7 @@ type Props = {
   locale: string;
   initial: { state: ChatState; messages: ChatMessage[]; hasOlder: boolean };
   t: T;
-  /** Interface locale (ru, uz, uz-cyrl, kaa, en): the language messages are translated into. */
+  /** Interface locale (ru, uz, uz-cyrl, kaa, ky, kk, en): the language messages are translated into. */
   uiLang: string;
   translationEnabled: boolean;
   /** Complaint texts (ADR 0009); without them the chat offers no "report" actions. */
