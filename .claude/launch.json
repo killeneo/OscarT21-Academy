@@ -1,0 +1,51 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "web",
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "web-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "web",
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3100"
+      ],
+      "port": 3100,
+      "autoPort": false
+    },
+    {
+      "name": "web-prod-proxy",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.TRUSTED_IP_HEADER='x-real-ip';require('child_process').spawn('npm',['--prefix','web','run','start','--','-p','3101'],{stdio:'inherit',shell:true}).on('exit',(c)=>process.exit(c??0))"
+      ],
+      "port": 3101,
+      "autoPort": false
+    },
+    {
+      "name": "web-prod-noproxy",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.TRUSTED_IP_HEADER='none';require('child_process').spawn('npm',['--prefix','web','run','start','--','-p','3102'],{stdio:'inherit',shell:true}).on('exit',(c)=>process.exit(c??0))"
+      ],
+      "port": 3102,
+      "autoPort": false
+    }
+  ]
+}

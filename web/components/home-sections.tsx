@@ -367,7 +367,7 @@ export function Faq({ m }: { m: Messages["faq"] }) {
 
 export function Roles({ m, lang }: { m: Messages["roles"]; lang: string }) {
   // Preselection for the sign-up form (ADR 0013): a role list or "organization".
-  const roles = ["specialist", "parent", "client", "organization"] as const;
+  const roles = ["client", "parent", "specialist", "organization"] as const;
   return (
     <section id="roles" className={`${styles.section} ${styles.altBg} ${styles.rolesSection}`} aria-labelledby="roles-title">
       <div className={`${styles.wrap} ${styles.rolesLayout}`}>
