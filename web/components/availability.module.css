@@ -1,11 +1,11 @@
 .editor {
   display: grid;
-  gap: 14px;
+  gap: calc(14 * var(--px));
 }
 
 .presets {
   margin: 0;
-  padding: 12px 14px;
+  padding: calc(12 * var(--px)) calc(14 * var(--px));
   background: var(--tint-sand);
   border: 0;
   border-radius: var(--radius-sm);
@@ -14,7 +14,7 @@
 .legend {
   float: left;
   width: 100%;
-  margin: 0 0 8px;
+  margin: 0 0 calc(8 * var(--px));
   padding: 0;
   font-weight: 800;
 }
@@ -22,13 +22,13 @@
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   clear: both;
 }
 
 .chip {
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: calc(40 * var(--px));
+  padding: 0 calc(14 * var(--px));
   font: inherit;
   font-size: 0.9rem;
   font-weight: 700;
@@ -44,7 +44,7 @@
 }
 
 .presets .chips + p {
-  margin: 8px 0 0;
+  margin: calc(8 * var(--px)) 0 0;
 }
 
 /* The week table */
@@ -55,7 +55,7 @@
 
 .grid {
   width: 100%;
-  min-width: 280px;
+  min-width: calc(280 * var(--px));
   border-collapse: separate;
   border-spacing: 3px 0;
   table-layout: fixed;
@@ -67,11 +67,11 @@
 }
 
 .corner {
-  width: 52px;
+  width: calc(52 * var(--px));
 }
 
 .dayHead {
-  padding: 0 0 6px;
+  padding: 0 0 calc(6 * var(--px));
   font-size: 0.9rem;
   font-weight: 800;
   text-align: center;
@@ -82,7 +82,7 @@
 }
 
 .timeHead {
-  padding: 0 6px 0 0;
+  padding: 0 calc(6 * var(--px)) 0 0;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--ink-muted);
@@ -93,7 +93,7 @@
 }
 
 .cell {
-  height: 20px;
+  height: calc(20 * var(--px));
   padding: 0;
   cursor: pointer;
   background: var(--white);
@@ -133,7 +133,7 @@
     content: "✓";
     display: block;
     font-size: 0.7rem;
-    line-height: 18px;
+    line-height: calc(18 * var(--px));
     text-align: center;
   }
 }
@@ -143,19 +143,19 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: calc(8 * var(--px)) calc(16 * var(--px));
 }
 
 .clearDays {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: calc(4 * var(--px));
 }
 
 .small {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: calc(36 * var(--px));
+  padding: 0 calc(12 * var(--px));
   font: inherit;
   font-size: 0.85rem;
   font-weight: 700;
@@ -173,13 +173,13 @@
 }
 
 .time {
-  min-height: 40px;
-  padding: 0 6px;
+  min-height: calc(40 * var(--px));
+  padding: 0 calc(6 * var(--px));
   font: inherit;
   color: var(--ink);
   background: var(--white);
   border: 1.5px solid var(--line-control);
-  border-radius: 8px;
+  border-radius: calc(8 * var(--px));
 }
 
 .footer {
@@ -187,11 +187,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 20px;
+  gap: calc(10 * var(--px)) calc(20 * var(--px));
 }
 
 .preview {
-  flex: 1 1 280px;
+  flex: 1 1 calc(280 * var(--px));
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -199,18 +199,18 @@
 .tz {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   font-weight: 700;
 }
 
 @media (max-width: 640px) {
   .corner {
-    width: 40px;
+    width: calc(40 * var(--px));
   }
   .grid {
     border-spacing: 2px 0;
   }
   .cell {
-    height: 24px;
+    height: calc(24 * var(--px));
   }
 }

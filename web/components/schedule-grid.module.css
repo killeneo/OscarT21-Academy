@@ -1,19 +1,19 @@
 .intro {
-  margin: 12px 0;
+  margin: calc(12 * var(--px)) 0;
   color: var(--ink-muted);
   font-size: 0.9rem;
 }
 
 .none {
-  margin-top: 12px;
+  margin-top: calc(12 * var(--px));
   color: var(--ink-muted);
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
-  margin: 0 0 12px;
+  gap: calc(8 * var(--px)) calc(18 * var(--px));
+  margin: 0 0 calc(12 * var(--px));
   padding: 0;
   list-style: none;
   font-size: 0.9rem;
@@ -23,20 +23,20 @@
 .legend li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8 * var(--px));
 }
 
 .swatch {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: calc(24 * var(--px));
+  height: calc(24 * var(--px));
   font-weight: 800;
-  border-radius: 6px;
+  border-radius: calc(6 * var(--px));
 }
 
 .scroll {
-  max-height: 480px;
+  max-height: calc(480 * var(--px));
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -44,16 +44,16 @@
 
 /* Keep the scrollbars clear of the rounded corners. */
 .scroll::-webkit-scrollbar-track:vertical {
-  margin-block: 12px;
+  margin-block: calc(12 * var(--px));
 }
 
 .scroll::-webkit-scrollbar-track:horizontal {
-  margin-inline: 12px;
+  margin-inline: calc(12 * var(--px));
 }
 
 .table {
   width: 100%;
-  min-width: 420px;
+  min-width: calc(420 * var(--px));
   border-collapse: separate;
   border-spacing: 0;
   font-size: 0.85rem;
@@ -64,14 +64,14 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 8px 4px;
+  padding: calc(8 * var(--px)) calc(4 * var(--px));
   background: var(--tint-sand);
   border-bottom: 1px solid var(--line);
 }
 
 .table tbody th {
-  width: 56px;
-  padding: 0 8px;
+  width: calc(56 * var(--px));
+  padding: 0 calc(8 * var(--px));
   font-weight: 700;
   text-align: right;
   white-space: nowrap;
@@ -84,7 +84,7 @@
 }
 
 .cell {
-  height: 26px;
+  height: calc(26 * var(--px));
   font-weight: 800;
   border-left: 1px solid var(--white);
   border-top: 1px solid var(--white);
@@ -98,7 +98,7 @@
 
 .busy {
   color: var(--ink);
-  background: repeating-linear-gradient(45deg, var(--tint-gold), var(--tint-gold) 4px, var(--line) 4px, var(--line) 8px);
+  background: repeating-linear-gradient(45deg, var(--tint-gold), var(--tint-gold) calc(4 * var(--px)), var(--line) calc(4 * var(--px)), var(--line) calc(8 * var(--px)));
 }
 
 .off {

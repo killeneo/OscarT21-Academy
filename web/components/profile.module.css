@@ -3,31 +3,31 @@
 .back {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 20px;
+  gap: calc(6 * var(--px));
+  margin-bottom: calc(20 * var(--px));
   font-weight: 700;
   color: var(--forest);
-  text-underline-offset: 4px;
+  text-underline-offset: calc(4 * var(--px));
 }
 
 .hero {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 18px 24px;
-  padding-bottom: clamp(24px, 3vw, 36px);
+  gap: calc(18 * var(--px)) calc(24 * var(--px));
+  padding-bottom: clamp(calc(24 * var(--px)), 3vw, calc(36 * var(--px)));
   border-bottom: 1px solid var(--ink);
 }
 
 .avatar {
   flex: none;
-  width: 88px;
-  height: 88px;
+  width: calc(88 * var(--px));
+  height: calc(88 * var(--px));
 }
 
 .heroText {
   display: grid;
-  gap: 6px;
+  gap: calc(6 * var(--px));
   min-width: 0;
 }
 
@@ -48,26 +48,26 @@
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
+  gap: calc(8 * var(--px));
+  margin-top: calc(4 * var(--px));
 }
 
 .headline {
-  margin-top: 14px;
+  margin-top: calc(14 * var(--px));
   font-size: 1.1rem;
   line-height: 1.5;
 }
 
 .bio {
-  margin-top: 14px;
+  margin-top: calc(14 * var(--px));
   line-height: 1.65;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
 .banner {
-  margin-bottom: 20px;
-  padding: 14px 16px;
+  margin-bottom: calc(20 * var(--px));
+  padding: calc(14 * var(--px)) calc(16 * var(--px));
   font-weight: 600;
   line-height: 1.5;
   background: var(--tint-emerald);
@@ -76,15 +76,15 @@
 
 .sectionGap {
   display: grid;
-  gap: clamp(24px, 3vw, 40px);
+  gap: clamp(calc(24 * var(--px)), 3vw, calc(40 * var(--px)));
 }
 
 .settingsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(340 * var(--px))), 1fr));
   align-items: start;
-  gap: clamp(24px, 3vw, 32px);
-  margin-top: clamp(28px, 3.4vw, 44px);
+  gap: clamp(calc(24 * var(--px)), 3vw, calc(32 * var(--px)));
+  margin-top: clamp(calc(28 * var(--px)), 3.4vw, calc(44 * var(--px)));
 }
 
 /* Long editors (services, children, profile) take the whole row. */
@@ -93,13 +93,13 @@
 }
 
 .cardIntro {
-  margin: 6px 0 20px;
+  margin: calc(6 * var(--px)) 0 calc(20 * var(--px));
   color: var(--ink-muted);
   line-height: 1.5;
 }
 
 .readonly {
-  padding: 12px 16px;
+  padding: calc(12 * var(--px)) calc(16 * var(--px));
   font-weight: 700;
   background: var(--bg);
   border-radius: var(--radius-sm);
@@ -110,14 +110,14 @@
 .workWith {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 14px 0 0;
+  gap: calc(8 * var(--px));
+  margin: calc(14 * var(--px)) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .workWith li {
-  padding: 6px 14px;
+  padding: calc(6 * var(--px)) calc(14 * var(--px));
   font-size: 0.92rem;
   font-weight: 600;
   background: var(--tint-sand);
@@ -127,9 +127,9 @@
 /* Services on a specialist profile: one card per service. */
 .services {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: 14px;
-  margin: 18px 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(240 * var(--px))), 1fr));
+  gap: calc(14 * var(--px));
+  margin: calc(18 * var(--px)) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -137,8 +137,8 @@
 .service {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 18px 18px 16px;
+  gap: calc(10 * var(--px));
+  padding: calc(18 * var(--px)) calc(18 * var(--px)) calc(16 * var(--px));
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -152,7 +152,7 @@
 
 .serviceFormat {
   align-self: flex-start;
-  padding: 4px 12px;
+  padding: calc(4 * var(--px)) calc(12 * var(--px));
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--forest);
@@ -188,9 +188,9 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px 12px;
+  gap: calc(6 * var(--px)) calc(12 * var(--px));
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: calc(12 * var(--px));
   border-top: 1px solid var(--line);
 }
 
@@ -208,17 +208,17 @@
 
 .photo {
   flex: none;
-  width: 88px;
-  height: 88px;
+  width: calc(88 * var(--px));
+  height: calc(88 * var(--px));
   object-fit: cover;
   border-radius: 50%;
 }
 
 .contacts {
   display: grid;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   padding: 0;
-  margin: 12px 0 0;
+  margin: calc(12 * var(--px)) 0 0;
   list-style: none;
 }
 
