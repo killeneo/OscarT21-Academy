@@ -572,7 +572,7 @@ export const kaa: Messages = {
     },
   },
   admin: {
-    nav: "Admin",
+    nav: "Dashboard",
     title: "Basqarıw",
     subtitle: "Paydalanıwshılar, mutaxassis kategoriyaları hám ámeller jurnalı. Barlıq ózgerisler jurnalǵa jazıladı.",
     tabsLabel: "Basqarıw bólimleri",

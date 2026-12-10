@@ -572,7 +572,7 @@ export const uz: Messages = {
     },
   },
   admin: {
-    nav: "Admin",
+    nav: "Dashboard",
     title: "Boşqaruv",
     subtitle: "Foydalanuvçilar, mutaxassis toifalari va amallar jurnali. Barça ózgarişlar jurnalga yoziladi.",
     tabsLabel: "Boşqaruv bólimlari",
