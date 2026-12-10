@@ -37,3 +37,24 @@ courses, reviews, organizations, analytics.
 
 Migration `0012` is additive and documents its rollback in the file header. The new routes (`/api/admin/*`,
 `/[lang]/admin/*`) can be removed without touching older ones.
+
+## Dashboard (2026-12-10)
+
+`/[lang]/admin` is now the dashboard and the administrator's start page: `/[lang]` sends administrators there, and
+the "Admin" link in the header opens it. Everything is on this one page, in five sections with an in-page contents
+list: overall statistics, profiles, profile completeness, activity over a period and the organization list.
+
+- **Administrators only**, checked on the server exactly like the other admin pages (`adminOnly`): signed-out
+  visitors go to log in, everyone else gets 404.
+- **Aggregates only.** Counts per value of one attribute at a time (no cross-tabulation), without names, e-mails or
+  contacts. Children appear as one total count, never by age, needs or directions; `individual_profiles.needs` is
+  not read. Demo profiles are counted apart. The organization list shows the organization's own name, type, city,
+  status and completeness and links to the existing moderation card and the owner's account card, so viewing it is
+  not logged separately.
+- **Sign-ins are not kept as history** (sessions are deleted on sign-out and expiry), so "activity" counts live
+  sessions and the people behind them by `last_seen_at`; adding a sign-in log needs its own decision.
+- **Completeness** is the share of fixed profile items filled in (listed in `lib/admin/dashboard-rules.ts` and on
+  the page), shown in four bands and as an average.
+- **Activity** is grouped by day in `Asia/Tashkent` for 7, 30 or 90 days. Courses have no tables yet; the dashboard
+  says so instead of showing a number.
+- No migration: each query groups its table once. Indexes on `created_at` can be added when profiling shows a need.

@@ -13,7 +13,7 @@ import requests from "./requests.module.css";
 import v from "./verification.module.css";
 
 type Query = Record<string, string | string[] | undefined>;
-type Section = "users" | "categories" | "audit";
+type Section = "dashboard" | "users" | "categories" | "audit";
 const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 
 /**
@@ -42,9 +42,9 @@ export function Frame({ lang, user, section, m, children }: { lang: Locale; user
         </header>
         <nav aria-label={t.tabsLabel}>
           <ul className={v.tabs}>
-            {(["users", "categories", "audit"] as const).map((s) => (
+            {(["dashboard", "users", "categories", "audit"] as const).map((s) => (
               <li key={s}>
-                <a href={`/${lang}/admin/${s}`} className={v.tab} aria-current={s === section ? "page" : undefined}>
+                <a href={s === "dashboard" ? `/${lang}/admin` : `/${lang}/admin/${s}`} className={v.tab} aria-current={s === section ? "page" : undefined}>
                   {t.tabs[s]}
                 </a>
               </li>

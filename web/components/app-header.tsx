@@ -73,7 +73,7 @@ export async function AppHeader({ lang, brand, displayName, userId, account, m, 
             </a>
           )}
           {isAdmin(account) ? (
-            <a href={`/${lang}/admin/users`} aria-current={current === "admin" ? "page" : undefined}>
+            <a href={`/${lang}/admin`} aria-current={current === "admin" ? "page" : undefined}>
               {m.admin.nav}
             </a>
           ) : null}

@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
   AudienceBar,
@@ -18,7 +18,7 @@ import { SpecialistHome } from "@/components/specialist-home";
 import { ParentLessons } from "@/components/parent-lessons";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMessages, hasLocale, localeNames, type Locale } from "@/lib/i18n";
-import { isClient, isProfessional } from "@/lib/auth/roles";
+import { isAdmin, isClient, isProfessional } from "@/lib/auth/roles";
 import { landingJsonLd } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
 import { siteUrl } from "@/lib/site";
@@ -55,6 +55,8 @@ function Landing({ lang }: { lang: Locale }) {
 async function Home({ lang, searchParams }: { lang: Locale; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getSessionUser().catch(() => null);
   if (!user) return <Landing lang={lang} />;
+  // Administrators start on the dashboard (ADR 0003).
+  if (isAdmin(user)) redirect(`/${lang}/admin`);
   // Professionals start on the week of their lessons; if they also look for a specialist, the catalog is at /specialists.
   if (isProfessional(user)) return <SpecialistHome lang={lang} user={user} />;
   // Parents see their child's lessons above the catalog (nothing while there are none).
