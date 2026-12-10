@@ -15,8 +15,8 @@
   grid-template-columns: auto 1fr auto;
   grid-template-areas: "logo nav actions";
   align-items: center;
-  gap: 12px;
-  width: min(1200px, 100% - 32px);
+  gap: calc(12 * var(--px));
+  width: min(var(--container), 100% - 2 * var(--gutter));
   height: 100%;
   margin-inline: auto;
 }
@@ -25,7 +25,7 @@
   grid-area: logo;
   display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: calc(16 * var(--px));
   font-size: 1.1rem;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -35,7 +35,7 @@
 
 .logoIcon {
   width: auto;
-  height: 48px;
+  height: calc(48 * var(--px));
 }
 
 .nav {
@@ -51,7 +51,7 @@
 
 .nav a {
   display: inline-block;
-  padding: 6px 14px;
+  padding: calc(6 * var(--px)) calc(14 * var(--px));
   font-size: 0.95rem;
   font-weight: 600;
   line-height: 1.4;
@@ -67,11 +67,11 @@
   grid-area: actions;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8 * var(--px));
 }
 
 .login {
-  padding: 6px 8px;
+  padding: calc(6 * var(--px)) calc(8 * var(--px));
   font-size: 0.95rem;
   font-weight: 700;
   text-decoration: none;
@@ -79,11 +79,11 @@
 
 .login:hover {
   text-decoration: underline;
-  text-underline-offset: 4px;
+  text-underline-offset: calc(4 * var(--px));
 }
 
 .signup {
-  padding: 7px 18px;
+  padding: calc(7 * var(--px)) calc(18 * var(--px));
   font-size: 0.95rem;
   font-weight: 800;
   line-height: 1.4;
@@ -108,7 +108,7 @@
   .bar {
     grid-template-columns: 1fr auto;
     grid-template-areas: "logo actions";
-    gap: 0 8px;
+    gap: 0 calc(8 * var(--px));
   }
 
   .nav,
@@ -123,9 +123,9 @@
   .menuBtn {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 16px;
+    gap: calc(8 * var(--px));
+    min-height: calc(44 * var(--px));
+    padding: 0 calc(16 * var(--px));
     font: inherit;
     font-size: 0.95rem;
     font-weight: 800;
@@ -148,7 +148,7 @@
     left: 0;
     right: 0;
     max-height: calc(100svh - var(--header-h));
-    padding: 8px 16px 20px;
+    padding: calc(8 * var(--px)) calc(16 * var(--px)) calc(20 * var(--px));
     overflow-y: auto;
     background: var(--white);
     border-bottom: 1px solid var(--line);
@@ -170,7 +170,7 @@
   .menuPanel li a {
     display: flex;
     align-items: center;
-    min-height: 52px;
+    min-height: calc(52 * var(--px));
     font-size: 1.1rem;
     font-weight: 700;
     text-decoration: none;
@@ -178,8 +178,8 @@
 
   .menuActions {
     display: grid;
-    gap: 10px;
-    margin-top: 12px;
+    gap: calc(10 * var(--px));
+    margin-top: calc(12 * var(--px));
   }
 
   .menuLogin,
@@ -187,7 +187,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 52px;
+    min-height: calc(52 * var(--px));
     font-size: 1.05rem;
     font-weight: 800;
     text-decoration: none;
@@ -238,16 +238,16 @@
 .footerInner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
-  gap: 48px;
-  width: min(1200px, 100% - 32px);
+  gap: calc(48 * var(--px));
+  width: min(var(--container), 100% - 2 * var(--gutter));
   margin-inline: auto;
-  padding-block: 72px 48px;
+  padding-block: calc(72 * var(--px)) calc(48 * var(--px));
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 18px;
+  gap: calc(18 * var(--px));
   font-size: 1.2rem;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -257,13 +257,13 @@
 
 /* The logo tile is dark green; a hairline keeps it visible on the dark footer. */
 .brand svg {
-  border-radius: 10px;
+  border-radius: calc(10 * var(--px));
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
 }
 
 .about {
   max-width: 32ch;
-  margin-top: 16px;
+  margin-top: calc(16 * var(--px));
   color: rgba(255, 255, 255, 0.62);
   font-size: 0.95rem;
   line-height: 1.6;
@@ -272,11 +272,11 @@
 .columns {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px;
+  gap: calc(32 * var(--px));
 }
 
 .colTitle {
-  margin-bottom: 16px;
+  margin-bottom: calc(16 * var(--px));
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -291,7 +291,7 @@
 .columns a {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: calc(28 * var(--px));
   font-size: 0.95rem;
   color: rgba(255, 255, 255, 0.86);
   text-decoration: none;
@@ -300,7 +300,7 @@
 .columns a:hover {
   color: var(--white);
   text-decoration: underline;
-  text-underline-offset: 4px;
+  text-underline-offset: calc(4 * var(--px));
 }
 
 .bottom {
@@ -308,10 +308,10 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  width: min(1200px, 100% - 32px);
+  gap: calc(16 * var(--px));
+  width: min(var(--container), 100% - 2 * var(--gutter));
   margin-inline: auto;
-  padding-block: 20px 24px;
+  padding-block: calc(20 * var(--px)) calc(24 * var(--px));
   color: rgba(255, 255, 255, 0.62);
   font-size: 0.88rem;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
@@ -319,7 +319,7 @@
 
 /* Oversized wordmark: purely decorative, very low contrast on purpose (aria-hidden). */
 .wordmark {
-  width: min(1200px, 100% - 32px);
+  width: min(var(--container), 100% - 2 * var(--gutter));
   margin: 0 auto -0.12em;
   font-family: var(--font-display);
   font-size: clamp(4.5rem, 17vw, 15rem);
@@ -334,7 +334,7 @@
 @media (max-width: 760px) {
   .footerInner {
     grid-template-columns: 1fr;
-    padding-block: 56px 32px;
+    padding-block: calc(56 * var(--px)) calc(32 * var(--px));
   }
 
   .columns {

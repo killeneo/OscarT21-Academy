@@ -13,10 +13,10 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 20px;
-  width: min(1200px, 100% - 32px);
-  min-height: 64px;
-  padding-block: 8px;
+  gap: calc(8 * var(--px)) calc(20 * var(--px));
+  width: min(var(--container), 100% - 2 * var(--gutter));
+  min-height: calc(64 * var(--px));
+  padding-block: calc(8 * var(--px));
   margin-inline: auto;
 }
 
@@ -28,7 +28,7 @@
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: calc(16 * var(--px));
   font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -37,16 +37,16 @@
 
 .appNav {
   display: flex;
-  gap: 4px;
-  width: min(1200px, 100% - 32px);
-  padding-block: 6px 10px;
+  gap: calc(4 * var(--px));
+  width: min(var(--container), 100% - 2 * var(--gutter));
+  padding-block: calc(6 * var(--px)) calc(10 * var(--px));
   margin-inline: auto;
   overflow-x: auto;
 }
 
 /* A scrollable strip of pills: a thin grey bar set apart from the pills, so it doesn't read as an "active" underline. */
 .appNav::-webkit-scrollbar {
-  height: 6px;
+  height: calc(6 * var(--px));
 }
 
 .appNav::-webkit-scrollbar-thumb {
@@ -58,8 +58,8 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  min-height: 40px;
-  padding: 0 16px;
+  min-height: calc(40 * var(--px));
+  padding: 0 calc(16 * var(--px));
   font-weight: 700;
   white-space: nowrap;
   text-decoration: none;
@@ -106,11 +106,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: calc(8 * var(--px)) calc(12 * var(--px));
 }
 
 .userName {
-  max-width: 160px;
+  max-width: calc(160 * var(--px));
   overflow: hidden;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -118,8 +118,8 @@
 }
 
 .logoutBtn {
-  min-height: 42px;
-  padding: 0 20px;
+  min-height: calc(42 * var(--px));
+  padding: 0 calc(20 * var(--px));
   font: inherit;
   font-weight: 800;
   color: var(--forest);
@@ -136,9 +136,9 @@
 
 /* Page */
 .page {
-  width: min(1200px, 100% - 32px);
+  width: min(var(--container), 100% - 2 * var(--gutter));
   margin-inline: auto;
-  padding-block: 40px 72px;
+  padding-block: calc(40 * var(--px)) calc(72 * var(--px));
 }
 
 .title {
@@ -149,26 +149,26 @@
 
 .subtitle {
   max-width: 60ch;
-  margin-top: 10px;
+  margin-top: calc(10 * var(--px));
   color: var(--ink-muted);
 }
 
 .layout {
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: calc(300 * var(--px)) 1fr;
   grid-template-areas:
     "search search"
     "cats cats"
     "filters results";
-  gap: 20px 32px;
-  margin-top: 28px;
+  gap: calc(20 * var(--px)) calc(32 * var(--px));
+  margin-top: calc(28 * var(--px));
 }
 
 .searchRow {
   display: flex;
   grid-area: search;
-  gap: 8px;
-  padding: 8px;
+  gap: calc(8 * var(--px));
+  padding: calc(8 * var(--px));
   background: var(--white);
   border: 1.5px solid var(--line-control);
   border-radius: var(--radius-pill);
@@ -184,7 +184,7 @@
 .searchInput {
   flex: 1;
   min-width: 0;
-  padding: 0 18px;
+  padding: 0 calc(18 * var(--px));
   font: inherit;
   font-size: 1.05rem;
   color: var(--ink);
@@ -195,8 +195,8 @@
 
 .searchBtn,
 .apply {
-  min-height: 48px;
-  padding: 0 28px;
+  min-height: calc(48 * var(--px));
+  padding: 0 calc(28 * var(--px));
   font: inherit;
   font-weight: 800;
   color: var(--white);
@@ -215,14 +215,14 @@
 .catRow {
   display: flex;
   grid-area: cats;
-  gap: 8px;
-  padding-bottom: 10px;
+  gap: calc(8 * var(--px));
+  padding-bottom: calc(10 * var(--px));
   overflow-x: auto;
 }
 
 /* A scrollable strip of pills: a thin grey bar set apart from the pills, so it doesn't read as an "active" underline. */
 .catRow::-webkit-scrollbar {
-  height: 6px;
+  height: calc(6 * var(--px));
 }
 
 .catRow::-webkit-scrollbar-thumb {
@@ -233,7 +233,7 @@
 .catRow a,
 .sorts a {
   flex: none;
-  padding: 8px 16px;
+  padding: calc(8 * var(--px)) calc(16 * var(--px));
   font-size: 0.95rem;
   font-weight: 700;
   text-decoration: none;
@@ -266,15 +266,15 @@
 
 .filtersSummary {
   display: none;
-  padding: 14px 20px;
+  padding: calc(14 * var(--px)) calc(20 * var(--px));
   font-weight: 800;
   cursor: pointer;
 }
 
 .filtersBody {
   display: grid;
-  gap: 16px;
-  padding: 24px;
+  gap: calc(16 * var(--px));
+  padding: calc(24 * var(--px));
 }
 
 .filtersTitle {
@@ -283,7 +283,7 @@
 
 .field {
   display: grid;
-  gap: 6px;
+  gap: calc(6 * var(--px));
   padding: 0;
   border: 0;
 }
@@ -297,8 +297,8 @@
 
 .control {
   width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
+  min-height: calc(46 * var(--px));
+  padding: 0 calc(14 * var(--px));
   font: inherit;
   color: var(--ink);
   background: var(--white);
@@ -313,7 +313,7 @@
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: calc(8 * var(--px));
 }
 
 .hint {
@@ -324,13 +324,13 @@
 .check {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: calc(10 * var(--px));
 }
 
 .check input[type="checkbox"] {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: calc(24 * var(--px));
+  height: calc(24 * var(--px));
   margin-top: 2px;
   accent-color: var(--emerald);
 }
@@ -342,7 +342,7 @@
 .filterActions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: calc(16 * var(--px));
 }
 
 .apply {
@@ -352,7 +352,7 @@
 .reset {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: calc(44 * var(--px));
   font-weight: 800;
   color: var(--forest);
 }
@@ -368,8 +368,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: calc(12 * var(--px));
+  margin-bottom: calc(20 * var(--px));
 }
 
 .found {
@@ -380,23 +380,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   color: var(--ink-muted);
   font-size: 0.95rem;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(calc(280 * var(--px)), 1fr));
+  gap: calc(20 * var(--px));
 }
 
 .card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 22px;
+  gap: calc(12 * var(--px));
+  padding: calc(22 * var(--px));
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -438,13 +438,13 @@
 .cardTop {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: calc(14 * var(--px));
 }
 
 .avatar {
   flex: none;
-  width: 60px;
-  height: 60px;
+  width: calc(60 * var(--px));
+  height: calc(60 * var(--px));
 }
 
 .name {
@@ -462,8 +462,8 @@
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 6px;
-  padding: 5px 12px;
+  gap: calc(6 * var(--px));
+  padding: calc(5 * var(--px)) calc(12 * var(--px));
   font-size: 0.85rem;
   font-weight: 800;
   border-radius: var(--radius-pill);
@@ -475,8 +475,8 @@
 }
 
 .badgeOk svg {
-  width: 18px;
-  height: 18px;
+  width: calc(18 * var(--px));
+  height: calc(18 * var(--px));
 }
 
 .badgeWait {
@@ -491,11 +491,11 @@
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: calc(6 * var(--px));
 }
 
 .chips li {
-  padding: 3px 12px;
+  padding: 3px calc(12 * var(--px));
   font-size: 0.85rem;
   font-weight: 600;
   background: var(--tint-sand);
@@ -512,8 +512,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px 12px;
-  padding-top: 12px;
+  gap: calc(4 * var(--px)) calc(12 * var(--px));
+  padding-top: calc(12 * var(--px));
   margin-top: auto;
   border-top: 1px solid var(--line);
 }
@@ -527,7 +527,7 @@
 }
 
 .rating > span[aria-hidden] {
-  margin-right: 4px;
+  margin-right: calc(4 * var(--px));
   color: var(--star);
 }
 
@@ -539,7 +539,7 @@
 
 .demo {
   align-self: flex-start;
-  padding: 2px 10px;
+  padding: 2px calc(10 * var(--px));
   color: var(--ink-muted);
   font-size: 0.78rem;
   font-weight: 700;
@@ -549,7 +549,7 @@
 
 .empty,
 .error {
-  padding: 40px 24px;
+  padding: calc(40 * var(--px)) calc(24 * var(--px));
   text-align: center;
   background: var(--white);
   border: 1.5px dashed var(--line-control);
@@ -558,7 +558,7 @@
 
 .empty p,
 .error p {
-  margin-block: 8px 16px;
+  margin-block: calc(8 * var(--px)) calc(16 * var(--px));
   color: var(--ink-muted);
 }
 
@@ -566,13 +566,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 28px;
+  gap: calc(16 * var(--px));
+  margin-top: calc(28 * var(--px));
   font-weight: 700;
 }
 
 .pager a {
-  padding: 10px 22px;
+  padding: calc(10 * var(--px)) calc(22 * var(--px));
   text-decoration: none;
   border: 1.5px solid var(--cta);
   border-radius: var(--radius-pill);
@@ -597,8 +597,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    min-height: 48px;
+    gap: calc(12 * var(--px));
+    min-height: calc(48 * var(--px));
     list-style: none;
   }
 
@@ -609,9 +609,9 @@
   /* The open/closed chevron that display: flex took away from the native marker. */
   .filtersSummary::after {
     flex: none;
-    width: 10px;
-    height: 10px;
-    margin-top: -4px;
+    width: calc(10 * var(--px));
+    height: calc(10 * var(--px));
+    margin-top: calc(-4 * var(--px));
     content: "";
     border: solid currentColor;
     border-width: 0 2.5px 2.5px 0;
@@ -619,7 +619,7 @@
   }
 
   .filters[open] .filtersSummary::after {
-    margin-top: 4px;
+    margin-top: calc(4 * var(--px));
     transform: rotate(-135deg);
   }
 
@@ -630,7 +630,7 @@
   }
 
   .filtersBody {
-    padding-top: 8px;
+    padding-top: calc(8 * var(--px));
   }
 
   /* The summary already says "Filters": keep the heading for screen-reader navigation, hide the visual duplicate. */
@@ -652,14 +652,14 @@
 .badge {
   display: inline-grid;
   place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  margin-left: 6px;
+  min-width: calc(22 * var(--px));
+  height: calc(22 * var(--px));
+  padding: 0 calc(6 * var(--px));
+  margin-left: calc(6 * var(--px));
   font-size: 0.78rem;
   font-weight: 800;
   line-height: 1;
   color: var(--white);
   background: var(--danger-fill);
-  border-radius: 999px;
+  border-radius: calc(999 * var(--px));
 }

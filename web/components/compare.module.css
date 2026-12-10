@@ -7,9 +7,9 @@
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 16px 0 10px;
+  gap: calc(8 * var(--px));
+  min-height: calc(40 * var(--px));
+  padding: 0 calc(16 * var(--px)) 0 calc(10 * var(--px));
   font: inherit;
   font-size: 0.92rem;
   font-weight: 800;
@@ -38,8 +38,8 @@
 .toggleMark {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: calc(22 * var(--px));
+  height: calc(22 * var(--px));
   font-size: 1rem;
   line-height: 1;
   border: 1.5px solid currentColor;
@@ -49,24 +49,24 @@
 /* ---------- Drawer ---------- */
 .tray {
   position: fixed;
-  top: calc(var(--header-h) + 72px);
-  right: 16px;
+  top: calc(var(--header-h) + calc(72 * var(--px)));
+  right: calc(16 * var(--px));
   z-index: 60;
-  width: min(312px, 100% - 32px);
-  max-height: calc(100dvh - var(--header-h) - 96px);
+  width: min(calc(312 * var(--px)), 100% - calc(32 * var(--px)));
+  max-height: calc(100dvh - var(--header-h) - calc(96 * var(--px)));
   overflow-y: auto;
   visibility: hidden;
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: 0 24px 60px rgba(15, 42, 92, 0.18), 0 4px 12px rgba(15, 42, 92, 0.08);
-  transform: translateX(calc(100% + 32px));
+  transform: translateX(calc(100% + calc(32 * var(--px))));
   transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.28s;
 }
 
 /* Keep the scrollbars clear of the rounded corners. */
 .tray::-webkit-scrollbar-track {
-  margin-block: 18px;
+  margin-block: calc(18 * var(--px));
 }
 
 .trayOpen {
@@ -77,27 +77,27 @@
 
 .trayInner {
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: calc(12 * var(--px));
+  padding: calc(16 * var(--px));
 }
 
 .trayHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: calc(12 * var(--px));
 }
 
 .trayTitle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   font-size: 1.1rem;
   letter-spacing: -0.02em;
 }
 
 .trayCount {
-  padding: 2px 10px;
+  padding: 2px calc(10 * var(--px));
   font-size: 0.8rem;
   font-weight: 800;
   color: var(--forest);
@@ -110,8 +110,8 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: calc(36 * var(--px));
+  height: calc(36 * var(--px));
   font: inherit;
   font-size: 1.25rem;
   font-weight: 700;
@@ -130,7 +130,7 @@
 
 .slots {
   display: grid;
-  gap: 6px;
+  gap: calc(6 * var(--px));
   padding: 0;
   margin: 0;
   list-style: none;
@@ -141,10 +141,10 @@
 .slotEmpty {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 6px 6px 6px 10px;
-  border-radius: 14px;
+  gap: calc(10 * var(--px));
+  min-height: calc(52 * var(--px));
+  padding: calc(6 * var(--px)) calc(6 * var(--px)) calc(6 * var(--px)) calc(10 * var(--px));
+  border-radius: calc(14 * var(--px));
 }
 
 .slot {
@@ -157,8 +157,8 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: calc(24 * var(--px));
+  height: calc(24 * var(--px));
   font-size: 0.78rem;
   font-weight: 800;
   color: var(--white);
@@ -198,7 +198,7 @@
 }
 
 .trayWarn {
-  padding: 10px 12px;
+  padding: calc(10 * var(--px)) calc(12 * var(--px));
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--warning-text);
@@ -209,15 +209,15 @@
 
 .trayActions {
   display: grid;
-  gap: 4px;
+  gap: calc(4 * var(--px));
 }
 
 .go {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
-  padding: 0 16px;
+  min-height: calc(46 * var(--px));
+  padding: 0 calc(16 * var(--px));
   white-space: nowrap;
   font-weight: 800;
   color: var(--white);
@@ -239,8 +239,8 @@ a.go:hover {
 
 .clear {
   justify-self: center;
-  min-height: 40px;
-  padding: 0 6px;
+  min-height: calc(40 * var(--px));
+  padding: 0 calc(6 * var(--px));
   font-size: 0.92rem;
   font: inherit;
   font-weight: 800;
@@ -255,14 +255,14 @@ a.go:hover {
 /* Collapsed state: a tab on the right edge. */
 .tab {
   position: fixed;
-  top: calc(var(--header-h) + 72px);
+  top: calc(var(--header-h) + calc(72 * var(--px)));
   right: 0;
   z-index: 60;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 18px 0 14px;
+  gap: calc(8 * var(--px));
+  min-height: calc(48 * var(--px));
+  padding: 0 calc(18 * var(--px)) 0 calc(14 * var(--px));
   font: inherit;
   font-weight: 800;
   color: var(--white);
@@ -285,17 +285,17 @@ a.go:hover {
   /* Phones: a bottom sheet instead of a side panel. */
   .tray {
     top: auto;
-    right: 8px;
-    bottom: 8px;
-    left: 8px;
+    right: calc(8 * var(--px));
+    bottom: calc(8 * var(--px));
+    left: calc(8 * var(--px));
     width: auto;
     max-height: 70dvh;
-    transform: translateY(calc(100% + 24px));
+    transform: translateY(calc(100% + calc(24 * var(--px))));
   }
 
   .tab {
     top: auto;
-    bottom: 16px;
+    bottom: calc(16 * var(--px));
   }
 }
 
@@ -312,14 +312,14 @@ a.go:hover {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: calc(16 * var(--px));
 }
 
 .back {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 16px;
+  gap: calc(6 * var(--px));
+  margin-bottom: calc(16 * var(--px));
   font-weight: 800;
   color: var(--forest);
 }
@@ -328,29 +328,29 @@ a.go:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  margin-top: 24px;
+  gap: calc(12 * var(--px)) calc(20 * var(--px));
+  margin-top: calc(24 * var(--px));
 }
 
 .check {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
+  gap: calc(10 * var(--px));
+  min-height: calc(44 * var(--px));
   font-weight: 700;
   cursor: pointer;
 }
 
 .check input {
-  width: 24px;
-  height: 24px;
+  width: calc(24 * var(--px));
+  height: calc(24 * var(--px));
   accent-color: var(--emerald);
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: calc(8 * var(--px)) calc(16 * var(--px));
   padding: 0;
   margin: 0;
   color: var(--ink-muted);
@@ -361,12 +361,12 @@ a.go:hover {
 .legend li {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6 * var(--px));
 }
 
 .notice {
-  padding: 12px 16px;
-  margin-top: 16px;
+  padding: calc(12 * var(--px)) calc(16 * var(--px));
+  margin-top: calc(16 * var(--px));
   color: var(--warning-text);
   background: var(--warning-bg);
   border: 1px solid var(--warning-line);
@@ -374,7 +374,7 @@ a.go:hover {
 }
 
 .scroller {
-  margin-top: 20px;
+  margin-top: calc(20 * var(--px));
   overflow-x: auto;
   background: var(--white);
   border: 1px solid var(--line);
@@ -383,7 +383,7 @@ a.go:hover {
 }
 
 .scroller::-webkit-scrollbar-track {
-  margin-inline: 18px;
+  margin-inline: calc(18 * var(--px));
 }
 
 .scroller:focus-visible {
@@ -393,7 +393,7 @@ a.go:hover {
 
 .table {
   width: 100%;
-  min-width: calc(200px + var(--cols) * 200px);
+  min-width: calc(calc(200 * var(--px)) + var(--cols) * calc(200 * var(--px)));
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -401,7 +401,7 @@ a.go:hover {
 
 .table th,
 .table td {
-  padding: 12px 16px;
+  padding: calc(12 * var(--px)) calc(16 * var(--px));
   text-align: left;
   vertical-align: middle;
   border-bottom: 1px solid var(--line);
@@ -413,7 +413,7 @@ a.go:hover {
   position: sticky;
   left: 0;
   z-index: 1;
-  width: 200px;
+  width: calc(200 * var(--px));
   background: var(--white);
   box-shadow: 1px 0 0 var(--line);
 }
@@ -439,14 +439,14 @@ a.go:hover {
   position: relative;
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding-top: 6px;
+  gap: calc(8 * var(--px));
+  padding-top: calc(6 * var(--px));
   text-align: center;
 }
 
 .colAvatar {
-  width: 72px;
-  height: 72px;
+  width: calc(72 * var(--px));
+  height: calc(72 * var(--px));
 }
 
 .colName {
@@ -464,18 +464,18 @@ a.go:hover {
 
 .colRemove {
   position: absolute;
-  top: -4px;
-  right: -8px;
+  top: calc(-4 * var(--px));
+  right: calc(-8 * var(--px));
 }
 
 .profileBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 42px;
-  padding: 0 18px;
-  margin-top: 4px;
+  gap: calc(6 * var(--px));
+  min-height: calc(42 * var(--px));
+  padding: 0 calc(18 * var(--px));
+  margin-top: calc(4 * var(--px));
   font-size: 0.92rem;
   font-weight: 800;
   color: var(--white);
@@ -497,8 +497,8 @@ a.go:hover {
 .addLink {
   display: inline-grid;
   justify-items: center;
-  gap: 8px;
-  padding: 18px 12px;
+  gap: calc(8 * var(--px));
+  padding: calc(18 * var(--px)) calc(12 * var(--px));
   font-weight: 800;
   color: var(--forest);
   text-decoration: none;
@@ -513,8 +513,8 @@ a.go:hover {
 .addPlus {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: calc(44 * var(--px));
+  height: calc(44 * var(--px));
   font-size: 1.6rem;
   line-height: 1;
   border: 1.5px solid currentColor;
@@ -524,8 +524,8 @@ a.go:hover {
 .groupRow th {
   position: sticky;
   left: 0;
-  padding-top: 18px;
-  padding-bottom: 8px;
+  padding-top: calc(18 * var(--px));
+  padding-bottom: calc(8 * var(--px));
   font-size: 0.8rem;
   font-weight: 800;
   color: var(--forest);
@@ -541,13 +541,13 @@ a.go:hover {
 
 .cell {
   display: grid;
-  gap: 6px;
+  gap: calc(6 * var(--px));
 }
 
 .value {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6 * var(--px));
   font-weight: 700;
 }
 
@@ -565,10 +565,10 @@ a.go:hover {
 }
 
 .bar {
-  height: 6px;
+  height: calc(6 * var(--px));
   overflow: hidden;
   background: var(--tint-sand);
-  border-radius: 999px;
+  border-radius: calc(999 * var(--px));
 }
 
 .bar span {
@@ -594,9 +594,9 @@ a.go:hover {
 .empty {
   display: grid;
   justify-items: center;
-  gap: 12px;
-  padding: 48px 24px;
-  margin-top: 24px;
+  gap: calc(12 * var(--px));
+  padding: calc(48 * var(--px)) calc(24 * var(--px));
+  margin-top: calc(24 * var(--px));
   text-align: center;
   background: var(--white);
   border: 1.5px dashed var(--line-control);
@@ -609,7 +609,7 @@ a.go:hover {
 }
 
 .hint {
-  margin-top: 12px;
+  margin-top: calc(12 * var(--px));
   color: var(--ink-muted);
 }
 

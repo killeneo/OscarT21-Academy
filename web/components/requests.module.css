@@ -1,13 +1,13 @@
 .list {
   display: grid;
-  gap: 16px;
-  margin-top: 24px;
+  gap: calc(16 * var(--px));
+  margin-top: calc(24 * var(--px));
   padding: 0;
   list-style: none;
 }
 
 .item {
-  padding: 20px 22px;
+  padding: calc(20 * var(--px)) calc(22 * var(--px));
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -18,7 +18,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: calc(8 * var(--px)) calc(16 * var(--px));
 }
 
 .who {
@@ -28,7 +28,7 @@
 }
 
 .status {
-  padding: 4px 12px;
+  padding: calc(4 * var(--px)) calc(12 * var(--px));
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--forest);
@@ -48,9 +48,9 @@
 
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px 20px;
-  margin: 14px 0 0;
+  grid-template-columns: repeat(auto-fit, minmax(calc(180 * var(--px)), 1fr));
+  gap: calc(10 * var(--px)) calc(20 * var(--px));
+  margin: calc(14 * var(--px)) 0 0;
 }
 
 .facts dt {
@@ -66,20 +66,20 @@
 }
 
 .actions {
-  margin-top: 16px;
+  margin-top: calc(16 * var(--px));
 }
 
 .buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: calc(10 * var(--px));
 }
 
 .primary,
 .secondary,
 .danger {
-  min-height: 44px;
-  padding: 0 18px;
+  min-height: calc(44 * var(--px));
+  padding: 0 calc(18 * var(--px));
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -113,12 +113,12 @@
 
 .declineForm {
   display: grid;
-  gap: 8px;
+  gap: calc(8 * var(--px));
 }
 
 .textarea {
   width: 100%;
-  padding: 10px 12px;
+  padding: calc(10 * var(--px)) calc(12 * var(--px));
   font: inherit;
   color: var(--ink);
   background: var(--white);
@@ -127,30 +127,30 @@
 }
 
 .error {
-  margin-bottom: 10px;
+  margin-bottom: calc(10 * var(--px));
   color: var(--danger);
 }
 
 .empty {
-  margin-top: 24px;
+  margin-top: calc(24 * var(--px));
 }
 
 .chatLink {
-  margin: 14px 0 0;
+  margin: calc(14 * var(--px)) 0 0;
 }
 
 .chatLink a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
+  gap: calc(8 * var(--px));
+  min-height: calc(44 * var(--px));
   font-weight: 700;
   color: var(--forest);
 }
 
 .unread {
-  min-width: 24px;
-  padding: 2px 8px;
+  min-width: calc(24 * var(--px));
+  padding: 2px calc(8 * var(--px));
   font-size: 0.8rem;
   font-weight: 800;
   line-height: 1.4;
@@ -164,8 +164,8 @@
 .back {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
+  gap: calc(8 * var(--px));
+  min-height: calc(44 * var(--px));
   font-weight: 700;
   color: var(--forest);
   text-decoration: none;
@@ -173,18 +173,18 @@
 
 .back:hover {
   text-decoration: underline;
-  text-underline-offset: 4px;
+  text-underline-offset: calc(4 * var(--px));
 }
 
 .backArrow {
-  width: 20px;
-  height: 20px;
+  width: calc(20 * var(--px));
+  height: calc(20 * var(--px));
   transform: rotate(180deg);
 }
 
 .detail {
-  margin-top: 8px;
-  padding: clamp(20px, 3vw, 28px);
+  margin-top: calc(8 * var(--px));
+  padding: clamp(calc(20 * var(--px)), 3vw, calc(28 * var(--px)));
 }
 
 .detailHead {
@@ -192,11 +192,11 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px 24px;
+  gap: calc(12 * var(--px)) calc(24 * var(--px));
 }
 
 .detailEyebrow {
-  margin: 0 0 4px;
+  margin: 0 0 calc(4 * var(--px));
   font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -214,35 +214,35 @@
 
 .detailName a {
   color: inherit;
-  text-underline-offset: 5px;
+  text-underline-offset: calc(5 * var(--px));
 }
 
 .detailFacts {
-  margin-top: 20px;
-  padding: 18px 0 0;
+  margin-top: calc(20 * var(--px));
+  padding: calc(18 * var(--px)) 0 0;
   border-top: 1px solid var(--line);
 }
 
 .detailActions {
-  margin-top: 20px;
-  padding-top: 4px;
+  margin-top: calc(20 * var(--px));
+  padding-top: calc(4 * var(--px));
   border-top: 1px solid var(--line);
 }
 
 /* What the parent passed with a request (child's card, parent's contacts), on the request page. */
 .sharedCard {
-  margin-top: 20px;
-  padding-top: 16px;
+  margin-top: calc(20 * var(--px));
+  padding-top: calc(16 * var(--px));
   border-top: 1px solid #dde3ea;
 }
 
 .sharedTitle {
-  margin: 0 0 10px;
+  margin: 0 0 calc(10 * var(--px));
   font-size: 1.05rem;
 }
 
 .sharedNote {
-  margin: 10px 0 0;
+  margin: calc(10 * var(--px)) 0 0;
   color: #4a5361;
   font-size: 0.95rem;
 }

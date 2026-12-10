@@ -1,13 +1,13 @@
 .chat {
-  margin-top: 24px;
-  padding: 20px 22px;
+  margin-top: calc(24 * var(--px));
+  padding: calc(20 * var(--px)) calc(22 * var(--px));
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
 
 .title {
-  margin: 0 0 12px;
+  margin: 0 0 calc(12 * var(--px));
   font-size: 1.25rem;
   font-weight: 800;
 }
@@ -18,8 +18,8 @@
 
 .list {
   display: grid;
-  gap: 12px;
-  margin: 0 0 16px;
+  gap: calc(12 * var(--px));
+  margin: 0 0 calc(16 * var(--px));
   padding: 0;
   list-style: none;
 }
@@ -27,7 +27,7 @@
 .item {
   display: flex;
   justify-content: flex-start;
-  scroll-margin: calc(var(--header-h) + 16px);
+  scroll-margin: calc(var(--header-h) + calc(16 * var(--px)));
 }
 
 .item:focus-visible {
@@ -39,8 +39,8 @@
 }
 
 .bubble {
-  max-width: min(640px, 92%);
-  padding: 10px 14px;
+  max-width: min(calc(640 * var(--px)), 92%);
+  padding: calc(10 * var(--px)) calc(14 * var(--px));
   background: var(--tint-sand);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -51,7 +51,7 @@
 }
 
 .meta {
-  margin: 0 0 4px;
+  margin: 0 0 calc(4 * var(--px));
   font-size: 0.85rem;
   color: var(--ink-muted);
 }
@@ -78,8 +78,8 @@
 }
 
 .quote {
-  margin: 0 0 6px;
-  padding: 4px 10px;
+  margin: 0 0 calc(6 * var(--px));
+  padding: calc(4 * var(--px)) calc(10 * var(--px));
   font-size: 0.9rem;
   border-left: 3px solid var(--line-control);
   overflow-wrap: anywhere;
@@ -91,8 +91,8 @@
 
 .files {
   display: grid;
-  gap: 4px;
-  margin: 8px 0 0;
+  gap: calc(4 * var(--px));
+  margin: calc(8 * var(--px)) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -110,25 +110,25 @@
 .menu {
   position: fixed;
   z-index: 50;
-  min-width: 200px;
+  min-width: calc(200 * var(--px));
   margin: 0;
-  padding: 6px;
+  padding: calc(6 * var(--px));
   list-style: none;
   background: var(--white);
   border: 1px solid var(--line-control);
-  border-radius: 12px;
+  border-radius: calc(12 * var(--px));
   box-shadow: var(--shadow-float);
 }
 
 .menuItem {
   display: flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
+  min-height: calc(44 * var(--px));
+  padding: 0 calc(14 * var(--px));
   font-weight: 700;
   color: var(--ink);
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: calc(8 * var(--px));
   user-select: none;
 }
 
@@ -147,7 +147,7 @@
 }
 
 .link {
-  min-height: 32px;
+  min-height: calc(32 * var(--px));
   padding: 0 2px;
   font: inherit;
   font-size: 0.9rem;
@@ -166,8 +166,8 @@
 
 .composer {
   display: grid;
-  gap: 8px;
-  padding-top: 16px;
+  gap: calc(8 * var(--px));
+  padding-top: calc(16 * var(--px));
   border-top: 1px solid var(--line);
 }
 
@@ -188,8 +188,8 @@
 
 .textarea {
   width: 100%;
-  min-height: 88px;
-  padding: 10px 12px;
+  min-height: calc(88 * var(--px));
+  padding: calc(10 * var(--px)) calc(12 * var(--px));
   font: inherit;
   color: var(--ink);
   background: var(--white);
@@ -203,11 +203,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
-  padding: 6px 12px;
+  gap: calc(4 * var(--px)) calc(12 * var(--px));
+  padding: calc(6 * var(--px)) calc(12 * var(--px));
   background: var(--tint-sand);
   border-left: 3px solid var(--line-control);
-  border-radius: 4px;
+  border-radius: calc(4 * var(--px));
 }
 
 .replying p {
@@ -217,7 +217,7 @@
 
 .pending {
   display: grid;
-  gap: 4px;
+  gap: calc(4 * var(--px));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -226,12 +226,12 @@
 .pending li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   overflow-wrap: anywhere;
 }
 
 .pending .link {
-  min-width: 32px;
+  min-width: calc(32 * var(--px));
   font-size: 1.2rem;
   text-decoration: none;
 }
@@ -239,15 +239,15 @@
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: calc(10 * var(--px));
 }
 
 .primary,
 .secondary {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
+  min-height: calc(44 * var(--px));
+  padding: 0 calc(18 * var(--px));
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -292,33 +292,33 @@
 }
 
 .error {
-  margin: 0 0 10px;
+  margin: 0 0 calc(10 * var(--px));
   color: var(--danger);
   font-weight: 700;
 }
 
 .closed {
   margin: 0;
-  padding-top: 14px;
+  padding-top: calc(14 * var(--px));
   color: var(--ink-muted);
   border-top: 1px solid var(--line);
 }
 
 .editForm {
   display: grid;
-  gap: 8px;
-  min-width: min(480px, 70vw);
+  gap: calc(8 * var(--px));
+  min-width: min(calc(480 * var(--px)), 70vw);
 }
 
 .reasonForm {
   display: grid;
-  gap: 8px;
-  max-width: 560px;
+  gap: calc(8 * var(--px));
+  max-width: calc(560 * var(--px));
 }
 
 .reasonInput {
-  min-height: 44px;
-  padding: 8px 12px;
+  min-height: calc(44 * var(--px));
+  padding: calc(8 * var(--px)) calc(12 * var(--px));
   font: inherit;
   color: var(--ink);
   background: var(--white);
@@ -328,13 +328,13 @@
 
 .table {
   width: 100%;
-  margin-top: 16px;
+  margin-top: calc(16 * var(--px));
   border-collapse: collapse;
 }
 
 .table th,
 .table td {
-  padding: 10px 8px;
+  padding: calc(10 * var(--px)) calc(8 * var(--px));
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
@@ -347,7 +347,7 @@
 
 @media (max-width: 640px) {
   .chat {
-    padding: 16px 14px;
+    padding: calc(16 * var(--px)) calc(14 * var(--px));
   }
   .bubble {
     max-width: 100%;
@@ -358,11 +358,11 @@
 }
 
 .translation {
-  margin: 8px 0 0;
-  padding: 6px 10px;
+  margin: calc(8 * var(--px)) 0 0;
+  padding: calc(6 * var(--px)) calc(10 * var(--px));
   background: var(--white);
   border: 1px dashed var(--line-control);
-  border-radius: 8px;
+  border-radius: calc(8 * var(--px));
 }
 
 .translationLabel {

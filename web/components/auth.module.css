@@ -10,15 +10,15 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 32px;
-  padding: 40px 48px;
+  gap: calc(32 * var(--px));
+  padding: calc(40 * var(--px)) calc(48 * var(--px));
   background: linear-gradient(160deg, var(--tint-emerald), var(--tint-emerald-strong));
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 18px;
+  gap: calc(18 * var(--px));
   align-self: flex-start;
   font-size: 1.35rem;
   font-weight: 800;
@@ -34,31 +34,31 @@
 
 .sideBody p {
   max-width: 34ch;
-  margin-top: 14px;
+  margin-top: calc(14 * var(--px));
   color: var(--ink-muted);
 }
 
 .faces {
   display: flex;
-  margin-top: 28px;
+  margin-top: calc(28 * var(--px));
 }
 
 .faces svg {
-  width: 52px;
-  height: 52px;
+  width: calc(52 * var(--px));
+  height: calc(52 * var(--px));
   border: 3px solid var(--white);
   border-radius: 50%;
 }
 
 .faces svg + svg {
-  margin-left: -14px;
+  margin-left: calc(-14 * var(--px));
 }
 
 .sparkle {
   position: absolute;
-  top: 48px;
-  right: 56px;
-  width: 40px;
+  top: calc(48 * var(--px));
+  right: calc(56 * var(--px));
+  width: calc(40 * var(--px));
   color: var(--teal);
 }
 
@@ -66,11 +66,11 @@
 .main {
   display: grid;
   place-items: center;
-  padding: 32px 16px;
+  padding: calc(32 * var(--px)) calc(16 * var(--px));
 }
 
 .card {
-  width: min(460px, 100%);
+  width: min(calc(460 * var(--px)), 100%);
 }
 
 .mobileBrand {
@@ -83,18 +83,18 @@
 }
 
 .subtitle {
-  margin: 10px 0 28px;
+  margin: calc(10 * var(--px)) 0 calc(28 * var(--px));
   color: var(--ink-muted);
 }
 
 .form {
   display: grid;
-  gap: 18px;
+  gap: calc(18 * var(--px));
 }
 
 .field {
   display: grid;
-  gap: 6px;
+  gap: calc(6 * var(--px));
 }
 
 .field label,
@@ -110,8 +110,8 @@
 
 .input {
   width: 100%;
-  min-height: 52px;
-  padding: 0 18px;
+  min-height: calc(52 * var(--px));
+  padding: 0 calc(18 * var(--px));
   font: inherit;
   color: var(--ink);
   background: var(--white);
@@ -135,9 +135,9 @@
 .passwordWrap {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 52px;
-  padding-right: 6px;
+  gap: calc(4 * var(--px));
+  min-height: calc(52 * var(--px));
+  padding-right: calc(6 * var(--px));
   background: var(--white);
   border: 1.5px solid var(--line-control);
   border-radius: var(--radius-sm);
@@ -155,8 +155,8 @@
 .passwordWrap .input {
   flex: 1;
   min-width: 0;
-  min-height: 49px;
-  padding-right: 8px;
+  min-height: calc(49 * var(--px));
+  padding-right: calc(8 * var(--px));
   background: transparent;
   border: 0;
 }
@@ -176,7 +176,7 @@
 
 .toggle {
   flex: none;
-  padding: 8px 12px;
+  padding: calc(8 * var(--px)) calc(12 * var(--px));
   white-space: nowrap;
   font: inherit;
   font-size: 0.85rem;
@@ -200,7 +200,7 @@
 .roles {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  gap: calc(8 * var(--px));
   padding: 0;
   margin: 0;
   border: 0;
@@ -214,8 +214,8 @@
 .roleOption span {
   display: grid;
   place-items: center;
-  min-height: 48px;
-  padding: 6px 8px;
+  min-height: calc(48 * var(--px));
+  padding: calc(6 * var(--px)) calc(8 * var(--px));
   font-size: 0.92rem;
   font-weight: 700;
   text-align: center;
@@ -241,10 +241,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: calc(10 * var(--px));
   width: 100%;
-  min-height: 54px;
-  padding: 0 24px;
+  min-height: calc(54 * var(--px));
+  padding: 0 calc(24 * var(--px));
   font: inherit;
   font-weight: 800;
   text-decoration: none;
@@ -271,8 +271,8 @@
 .divider {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-block: 24px;
+  gap: calc(14 * var(--px));
+  margin-block: calc(24 * var(--px));
   color: var(--ink-muted);
   font-size: 0.9rem;
 }
@@ -287,7 +287,7 @@
 
 .socials {
   display: grid;
-  gap: 12px;
+  gap: calc(12 * var(--px));
 }
 
 .social {
@@ -302,8 +302,8 @@
 }
 
 .social svg {
-  width: 22px;
-  height: 22px;
+  width: calc(22 * var(--px));
+  height: calc(22 * var(--px));
 }
 
 .disabledSocial {
@@ -317,7 +317,7 @@
 }
 
 .alert {
-  padding: 12px 16px;
+  padding: calc(12 * var(--px)) calc(16 * var(--px));
   font-weight: 600;
   font-size: 0.95rem;
   color: var(--danger);
@@ -327,7 +327,7 @@
 }
 
 .switch {
-  margin-top: 28px;
+  margin-top: calc(28 * var(--px));
   text-align: center;
   color: var(--ink-muted);
 }
@@ -342,13 +342,13 @@
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: 24px 16px;
+  padding: calc(24 * var(--px)) calc(16 * var(--px));
   background: var(--bg);
 }
 
 .accountCard {
-  width: min(520px, 100%);
-  padding: 36px 32px;
+  width: min(calc(520 * var(--px)), 100%);
+  padding: calc(36 * var(--px)) calc(32 * var(--px));
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -362,15 +362,15 @@
 
 .facts {
   display: grid;
-  gap: 12px;
-  margin-block: 24px 28px;
+  gap: calc(12 * var(--px));
+  margin-block: calc(24 * var(--px)) calc(28 * var(--px));
 }
 
 .facts div {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px;
+  gap: calc(16 * var(--px));
+  padding: calc(14 * var(--px)) calc(18 * var(--px));
   background: var(--tint-emerald);
   border-radius: var(--radius-sm);
 }
@@ -389,12 +389,12 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: calc(12 * var(--px));
 }
 
 .actions .submit,
 .actions .social {
-  flex: 1 1 180px;
+  flex: 1 1 calc(180 * var(--px));
   width: auto;
 }
 
@@ -410,8 +410,8 @@
   .mobileBrand {
     display: inline-flex;
     align-items: center;
-    gap: 16px;
-    margin-bottom: 28px;
+    gap: calc(16 * var(--px));
+    margin-bottom: calc(28 * var(--px));
     font-size: 1.3rem;
     font-weight: 800;
     text-decoration: none;
@@ -419,22 +419,22 @@
 
   .main {
     align-items: start;
-    padding-top: 24px;
+    padding-top: calc(24 * var(--px));
   }
 }
 
 .consent {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: calc(10 * var(--px));
   font-size: 0.92rem;
   line-height: 1.5;
 }
 
 .consent input {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: calc(24 * var(--px));
+  height: calc(24 * var(--px));
   margin-top: 1px;
   accent-color: var(--emerald);
 }
@@ -451,7 +451,7 @@
 }
 
 .notice {
-  padding: 14px 16px;
+  padding: calc(14 * var(--px)) calc(16 * var(--px));
   font-size: 0.95rem;
   line-height: 1.5;
   background: var(--tint-emerald);
@@ -461,13 +461,13 @@
 .twoCols {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: calc(12 * var(--px));
 }
 
 .formats {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   padding: 0;
   margin: 0;
   border: 0;
@@ -481,8 +481,8 @@
 .formatOption span {
   display: inline-grid;
   place-items: center;
-  min-height: 44px;
-  padding: 0 20px;
+  min-height: calc(44 * var(--px));
+  padding: 0 calc(20 * var(--px));
   font-weight: 700;
   cursor: pointer;
   background: var(--white);
@@ -505,8 +505,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 54px;
-  padding: 0 24px;
+  min-height: calc(54 * var(--px));
+  padding: 0 calc(24 * var(--px));
   font: inherit;
   font-weight: 800;
   color: var(--forest);
@@ -532,7 +532,7 @@
 
 .actionsRow {
   display: grid;
-  gap: 12px;
+  gap: calc(12 * var(--px));
 }
 
 @media (max-width: 560px) {
@@ -544,24 +544,24 @@
 /* Account kind and roles (components/role-picker.tsx): native controls with visible text, never colour alone. */
 .choiceGroup {
   display: grid;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   padding: 0;
   margin: 0;
   border: 0;
 }
 
 .choiceGroup .legend {
-  margin-bottom: 4px;
+  margin-bottom: calc(4 * var(--px));
 }
 
 .choice {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: calc(12 * var(--px));
+  padding: calc(12 * var(--px)) calc(14 * var(--px));
   background: var(--white);
   border: 1.5px solid var(--line-control);
-  border-radius: 14px;
+  border-radius: calc(14 * var(--px));
 }
 
 .choice:has(input:checked) {
@@ -571,8 +571,8 @@
 
 .choice input {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: calc(22 * var(--px));
+  height: calc(22 * var(--px));
   margin: 2px 0 0;
   accent-color: var(--cta);
 }
@@ -598,7 +598,7 @@
 /* Sign-up roles (ADR 0013): a role card and, under it, its optional group. */
 .choiceItem {
   display: grid;
-  gap: 8px;
+  gap: calc(8 * var(--px));
 }
 
 .choice:has(input:disabled) {
@@ -611,11 +611,11 @@
 
 .moreRoles {
   display: grid;
-  gap: 8px;
+  gap: calc(8 * var(--px));
 }
 
 .moreRoles > summary {
-  padding: 10px 4px;
+  padding: calc(10 * var(--px)) calc(4 * var(--px));
   font-weight: 700;
   cursor: pointer;
 }
@@ -623,23 +623,23 @@
 .moreRoles > summary:focus-visible {
   outline: 3px solid var(--forest);
   outline-offset: 2px;
-  border-radius: 8px;
+  border-radius: calc(8 * var(--px));
 }
 
 .moreRoles[open] > summary {
-  margin-bottom: 8px;
+  margin-bottom: calc(8 * var(--px));
 }
 
 /* One's own features under the "specialist" card: a button that unfolds them. */
 .featuresToggle {
-  margin: 0 0 0 18px;
+  margin: 0 0 0 calc(18 * var(--px));
 }
 
 .featuresToggle > summary {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 8px 4px;
+  min-height: calc(44 * var(--px));
+  padding: calc(8 * var(--px)) calc(4 * var(--px));
   font-weight: 700;
   color: var(--forest);
   cursor: pointer;
@@ -648,7 +648,7 @@
 .featuresToggle > summary:focus-visible {
   outline: 3px solid var(--forest);
   outline-offset: 2px;
-  border-radius: 8px;
+  border-radius: calc(8 * var(--px));
 }
 
 .featuresToggle > .subGroup {
@@ -657,9 +657,9 @@
 
 .subGroup {
   display: grid;
-  gap: 6px;
-  margin: 0 0 0 18px;
-  padding: 4px 0 4px 16px;
+  gap: calc(6 * var(--px));
+  margin: 0 0 0 calc(18 * var(--px));
+  padding: calc(4 * var(--px)) 0 calc(4 * var(--px)) calc(16 * var(--px));
   border: 0;
   border-left: 3px solid var(--line-control);
 }
@@ -673,16 +673,16 @@
 .consentInline {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 6px 0;
+  gap: calc(10 * var(--px));
+  padding: calc(6 * var(--px)) 0;
 }
 
 .consentInline {
-  margin-top: 6px;
-  padding: 10px 12px;
+  margin-top: calc(6 * var(--px));
+  padding: calc(10 * var(--px)) calc(12 * var(--px));
   background: var(--white);
   border: 1.5px solid var(--line-control);
-  border-radius: 12px;
+  border-radius: calc(12 * var(--px));
 }
 
 .consentInline:has(input[aria-invalid="true"]) {
@@ -692,8 +692,8 @@
 .subChoice input,
 .consentInline input {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: calc(20 * var(--px));
+  height: calc(20 * var(--px));
   margin: 2px 0 0;
   accent-color: var(--cta);
 }
@@ -711,12 +711,12 @@
 /* What is ticked in an optional group, shown above its tiles. */
 .picked {
   display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  margin-bottom: 4px;
+  gap: calc(6 * var(--px));
+  padding: calc(10 * var(--px)) calc(12 * var(--px));
+  margin-bottom: calc(4 * var(--px));
   background: var(--tint-emerald);
   border: 1.5px solid var(--emerald);
-  border-radius: 12px;
+  border-radius: calc(12 * var(--px));
 }
 
 .pickedLabel {
@@ -728,7 +728,7 @@
 .pickedList {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: calc(6 * var(--px));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -737,19 +737,19 @@
 .pickedItem {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 4px;
+  gap: calc(6 * var(--px));
+  padding: calc(4 * var(--px)) calc(10 * var(--px)) calc(4 * var(--px)) calc(4 * var(--px));
   background: var(--white);
-  border-radius: 999px;
+  border-radius: calc(999 * var(--px));
   font-size: 0.88rem;
   font-weight: 600;
 }
 
 .pickedIcon {
   flex: none;
-  width: 28px;
-  height: 28px;
-  padding: 4px;
+  width: calc(28 * var(--px));
+  height: calc(28 * var(--px));
+  padding: calc(4 * var(--px));
   border-radius: 50%;
   background: var(--tint-teal);
   color: var(--forest);
@@ -758,8 +758,8 @@
 /* Sections of the specialist questionnaire (components/onboarding-form.tsx). */
 .formSection {
   display: grid;
-  gap: 18px;
-  padding-top: 24px;
+  gap: calc(18 * var(--px));
+  padding-top: calc(24 * var(--px));
   border-top: 1px solid var(--line);
 }
 
@@ -776,13 +776,13 @@
 }
 
 .sectionIntro {
-  margin: -8px 0 0;
+  margin: calc(-8 * var(--px)) 0 0;
   color: var(--ink-muted);
 }
 
 .subGroup {
   display: grid;
-  gap: 14px;
+  gap: calc(14 * var(--px));
   padding: 0;
   margin: 0;
   border: 0;
@@ -791,13 +791,13 @@
 .checkLine {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: calc(10 * var(--px));
   font-weight: 500;
 }
 
 .checkLine input {
-  width: 20px;
-  height: 20px;
+  width: calc(20 * var(--px));
+  height: calc(20 * var(--px));
   margin-top: 2px;
   flex: none;
   accent-color: var(--forest);
@@ -812,12 +812,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: calc(16 * var(--px));
 }
 
 .photo {
-  width: 96px;
-  height: 96px;
+  width: calc(96 * var(--px));
+  height: calc(96 * var(--px));
   object-fit: cover;
   border-radius: 50%;
   border: 1.5px solid var(--line-control);
@@ -827,8 +827,8 @@
 .photoPlaceholder {
   display: grid;
   place-items: center;
-  width: 96px;
-  height: 96px;
+  width: calc(96 * var(--px));
+  height: calc(96 * var(--px));
   font-size: 2rem;
   font-weight: 800;
   color: var(--forest);
@@ -839,11 +839,11 @@
 .photoActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: calc(8 * var(--px));
 }
 
 .photoActions .secondaryBtn {
-  min-height: 44px;
+  min-height: calc(44 * var(--px));
 }
 
 .visuallyHidden {

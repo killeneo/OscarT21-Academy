@@ -3,7 +3,7 @@
 .group {
   border: 0;
   padding: 0;
-  margin: 0 0 20px;
+  margin: 0 0 calc(20 * var(--px));
   min-width: 0;
 }
 
@@ -15,13 +15,13 @@
 
 .groupHint {
   color: var(--ink-muted);
-  margin: 2px 0 12px;
+  margin: 2px 0 calc(12 * var(--px));
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(calc(150 * var(--px)), 1fr));
+  gap: calc(10 * var(--px));
   list-style: none;
   margin: 0;
   padding: 0;
@@ -33,8 +33,8 @@
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: 6px;
-  padding: 14px 10px 12px;
+  gap: calc(6 * var(--px));
+  padding: calc(14 * var(--px)) calc(10 * var(--px)) calc(12 * var(--px));
   border: 2px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--white);
@@ -59,18 +59,18 @@
 
 .option input {
   position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 20px;
-  height: 20px;
+  top: calc(8 * var(--px));
+  left: calc(8 * var(--px));
+  width: calc(20 * var(--px));
+  height: calc(20 * var(--px));
   margin: 0;
 }
 
 .icon {
-  width: 56px;
-  height: 56px;
-  padding: 10px;
-  border-radius: 14px;
+  width: calc(56 * var(--px));
+  height: calc(56 * var(--px));
+  padding: calc(10 * var(--px));
+  border-radius: calc(14 * var(--px));
   background: var(--tint-teal);
   color: var(--forest);
 }
@@ -90,8 +90,8 @@
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: 6px;
-  padding: 12px 8px;
+  gap: calc(6 * var(--px));
+  padding: calc(12 * var(--px)) calc(8 * var(--px));
   border-radius: var(--radius-sm);
   background: var(--bg);
   text-align: center;
@@ -101,27 +101,27 @@
 .listTitle {
   font-weight: 700;
   font-size: 0.95rem;
-  margin: 14px 0 8px;
+  margin: calc(14 * var(--px)) 0 calc(8 * var(--px));
 }
 
 .note {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 10px;
-  padding: 14px 16px;
+  grid-template-columns: calc(28 * var(--px)) minmax(0, 1fr);
+  gap: calc(10 * var(--px));
+  padding: calc(14 * var(--px)) calc(16 * var(--px));
   border-radius: var(--radius-sm);
   background: var(--tint-gold);
   color: var(--ink);
-  margin: 8px 0 16px;
+  margin: calc(8 * var(--px)) 0 calc(16 * var(--px));
 }
 
 .section {
-  margin-top: 24px;
+  margin-top: calc(24 * var(--px));
 }
 
 .toggle {
-  margin-top: 4px;
-  padding: 12px 14px;
+  margin-top: calc(4 * var(--px));
+  padding: calc(12 * var(--px)) calc(14 * var(--px));
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }

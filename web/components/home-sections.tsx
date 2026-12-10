@@ -120,7 +120,7 @@ export function Categories({ m, lang }: { m: Messages["categories"]; lang: strin
   const icons = [<BookIcon key="b" />, <HandsIcon key="h" />, <ChildIcon key="c" />, <ChatIcon key="t" />];
   const tints = [styles.tintGold, styles.tintTeal, styles.tintEmerald, styles.tintSand];
   return (
-    <section id="courses" className={`${styles.section} ${styles.wrap} ${styles.programsSection}`} aria-labelledby="cat-title">
+    <section id="courses" className={`${styles.section} ${styles.wrap}`} aria-labelledby="cat-title">
       <div className={styles.programs}>
         <div className={styles.programsIntro}>
           <p className={styles.kicker}>{m.kicker}</p>
@@ -159,7 +159,7 @@ export function Categories({ m, lang }: { m: Messages["categories"]; lang: strin
 export function ValueProp({ m }: { m: Messages["value"] }) {
   const c = m.card;
   return (
-    <section id="about" className={`${styles.section} ${styles.altBg} ${styles.trustSection}`} aria-labelledby="value-title">
+    <section id="about" className={`${styles.section} ${styles.altBg}`} aria-labelledby="value-title">
       <div className={`${styles.trust} ${styles.wrap}`}>
         <div>
           <p className={styles.kicker}>{m.kicker}</p>
@@ -277,7 +277,7 @@ export function Stats({ m }: { m: Messages["stats"] }) {
   const tones = ["gold", "teal", "emerald", "sand"] as const;
   const [accounts, topics] = m.items;
   return (
-    <section className={`${styles.section} ${styles.wrap} ${styles.insideSection}`} aria-labelledby="stats-title">
+    <section className={`${styles.section} ${styles.wrap}`} aria-labelledby="stats-title">
       <div className={styles.insideHead}>
         <div>
           <p className={styles.kicker}>{m.kicker}</p>
@@ -339,7 +339,7 @@ export function Stats({ m }: { m: Messages["stats"] }) {
 /** Frequently asked questions: same two-column grid as the programs/trust blocks, native <details> accordion. */
 export function Faq({ m }: { m: Messages["faq"] }) {
   return (
-    <section id="faq" className={`${styles.section} ${styles.faqSection}`} aria-labelledby="faq-title">
+    <section id="faq" className={`${styles.section}`} aria-labelledby="faq-title">
       <div className={`${styles.wrap} ${styles.faqLayout}`}>
         <div className={styles.faqIntro}>
           <p className={styles.eyebrow}>{m.eyebrow}</p>
@@ -369,7 +369,7 @@ export function Roles({ m, lang }: { m: Messages["roles"]; lang: string }) {
   // Preselection for the sign-up form (ADR 0013): a role list or "organization".
   const roles = ["client", "parent", "specialist", "organization"] as const;
   return (
-    <section id="roles" className={`${styles.section} ${styles.altBg} ${styles.rolesSection}`} aria-labelledby="roles-title">
+    <section id="roles" className={`${styles.section} ${styles.altBg}`} aria-labelledby="roles-title">
       <div className={`${styles.wrap} ${styles.rolesLayout}`}>
         <div className={styles.rolesIntro}>
           <p className={styles.eyebrow}>{m.kicker}</p>

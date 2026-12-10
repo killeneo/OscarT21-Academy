@@ -3,8 +3,8 @@
 .trigger {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 4px;
+  min-height: calc(44 * var(--px));
+  padding: 0 calc(4 * var(--px));
   font: inherit;
   font-size: 0.95rem;
   font-weight: 700;
@@ -22,11 +22,11 @@
 }
 
 .dialog {
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
+  width: min(calc(560 * var(--px)), calc(100vw - calc(32 * var(--px))));
+  max-height: calc(100dvh - calc(32 * var(--px)));
   /* The global reset zeroes margins; a modal dialog is centred by auto margins. */
   margin: auto;
-  padding: 24px;
+  padding: calc(24 * var(--px));
   color: var(--ink);
   background: var(--white);
   border: 1px solid var(--line);
@@ -39,40 +39,40 @@
 }
 
 .title {
-  margin: 0 0 8px;
+  margin: 0 0 calc(8 * var(--px));
   font-size: 1.25rem;
 }
 
 .form {
   display: grid;
-  gap: 14px;
+  gap: calc(14 * var(--px));
 }
 
 .fieldset {
   display: grid;
-  gap: 6px;
+  gap: calc(6 * var(--px));
   margin: 0;
   padding: 0;
   border: 0;
 }
 
 .legend {
-  margin-bottom: 6px;
+  margin-bottom: calc(6 * var(--px));
   padding: 0;
   font-weight: 800;
 }
 
 .choice {
   display: flex;
-  gap: 10px;
+  gap: calc(10 * var(--px));
   align-items: center;
-  min-height: 40px;
+  min-height: calc(40 * var(--px));
   cursor: pointer;
 }
 
 .choice input {
-  width: 20px;
-  height: 20px;
+  width: calc(20 * var(--px));
+  height: calc(20 * var(--px));
   accent-color: var(--cta);
 }
 
@@ -89,7 +89,7 @@
 .textarea,
 .select {
   width: 100%;
-  padding: 10px 12px;
+  padding: calc(10 * var(--px)) calc(12 * var(--px));
   font: inherit;
   color: var(--ink);
   background: var(--white);
@@ -98,12 +98,12 @@
 }
 
 .textarea {
-  min-height: 110px;
+  min-height: calc(110 * var(--px));
   resize: vertical;
 }
 
 .select {
-  min-height: 44px;
+  min-height: calc(44 * var(--px));
 }
 
 .textarea:focus-visible,
@@ -115,12 +115,12 @@
 
 .quote {
   margin: 0;
-  padding: 10px 14px;
+  padding: calc(10 * var(--px)) calc(14 * var(--px));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--tint-sand);
-  border-left: 4px solid var(--line-control);
-  border-radius: 8px;
+  border-left: calc(4 * var(--px)) solid var(--line-control);
+  border-radius: calc(8 * var(--px));
 }
 
 .error {
@@ -138,15 +138,15 @@
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: calc(10 * var(--px));
 }
 
 .primary,
 .secondary {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
+  min-height: calc(44 * var(--px));
+  padding: 0 calc(18 * var(--px));
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -182,15 +182,15 @@
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: calc(12 * var(--px));
   align-items: flex-end;
-  margin: 16px 0;
+  margin: calc(16 * var(--px)) 0;
 }
 
 .filters > div {
   display: grid;
-  gap: 4px;
-  min-width: 180px;
+  gap: calc(4 * var(--px));
+  min-width: calc(180 * var(--px));
 }
 
 .tableWrap {
@@ -204,7 +204,7 @@
 
 .table th,
 .table td {
-  padding: 10px 8px;
+  padding: calc(10 * var(--px)) calc(8 * var(--px));
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
@@ -212,7 +212,7 @@
 
 .badge {
   display: inline-block;
-  padding: 2px 10px;
+  padding: 2px calc(10 * var(--px));
   font-size: 0.85rem;
   font-weight: 700;
   border-radius: var(--radius-pill);
@@ -227,9 +227,9 @@
 
 .card {
   display: grid;
-  gap: 16px;
-  margin: 16px 0;
-  padding: 20px;
+  gap: calc(16 * var(--px));
+  margin: calc(16 * var(--px)) 0;
+  padding: calc(20 * var(--px));
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -242,8 +242,8 @@
 
 .facts {
   display: grid;
-  grid-template-columns: minmax(140px, max-content) 1fr;
-  gap: 8px 16px;
+  grid-template-columns: minmax(calc(140 * var(--px)), max-content) 1fr;
+  gap: calc(8 * var(--px)) calc(16 * var(--px));
   margin: 0;
 }
 
@@ -263,14 +263,14 @@
   }
 
   .facts dd {
-    margin-bottom: 6px;
+    margin-bottom: calc(6 * var(--px));
   }
 }
 
 .links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: calc(8 * var(--px)) calc(20 * var(--px));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -283,9 +283,9 @@
 
 .history {
   display: grid;
-  gap: 8px;
+  gap: calc(8 * var(--px));
   margin: 0;
-  padding-left: 20px;
+  padding-left: calc(20 * var(--px));
 }
 
 .pre {
