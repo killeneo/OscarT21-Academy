@@ -571,7 +571,7 @@ export const en: Messages = {
     },
   },
   admin: {
-    nav: "Admin",
+    nav: "Dashboard",
     title: "Administration",
     subtitle: "Users, specialist categories and the action log. Every change is recorded in the log.",
     tabsLabel: "Administration sections",

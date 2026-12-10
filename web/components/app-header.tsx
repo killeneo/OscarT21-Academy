@@ -46,6 +46,12 @@ export async function AppHeader({ lang, brand, displayName, userId, account, m, 
       </div>
       <div className={styles.appNavBar}>
         <nav aria-label={m.search.navLabel} className={styles.appNav}>
+          {/* Administrators start on the dashboard, so it comes first. */}
+          {isAdmin(account) ? (
+            <a href={`/${lang}/admin`} aria-current={current === "admin" ? "page" : undefined}>
+              {m.admin.nav}
+            </a>
+          ) : null}
           {professional ? (
             <a href={`/${lang}`} aria-current={current === "home" ? "page" : undefined}>
               {m.lessons.navHome}
@@ -72,11 +78,6 @@ export async function AppHeader({ lang, brand, displayName, userId, account, m, 
               {m.requests.nav}
             </a>
           )}
-          {isAdmin(account) ? (
-            <a href={`/${lang}/admin`} aria-current={current === "admin" ? "page" : undefined}>
-              {m.admin.nav}
-            </a>
-          ) : null}
           {professional ? (
             <a href={`/${lang}/verification`} aria-current={current === "verification" ? "page" : undefined}>
               {m.verification.nav}
