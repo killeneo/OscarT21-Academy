@@ -16,7 +16,7 @@
     "db:seed-accounts": "node --env-file-if-exists=.env.local scripts/seed-dev-accounts.mjs"
   },
   "dependencies": {
-    "next": "16.4.6",
+    "next": "16.5.1",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
