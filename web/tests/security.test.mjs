@@ -1342,6 +1342,40 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
         assert.ok(res.status < 500, v.slice(0, 10));
       }
     });
+
+    test("the dashboard is the administrators' start page, for administrators only, with aggregates and no e-mail addresses", async () => {
+      const paths = ["/ru/admin", "/ru/admin?period=90&status=pending&type=school&city=tashkent&page=2"];
+      for (const path of paths) {
+        const anon = await fetch(BASE + path, { redirect: "manual" });
+        assert.ok([303, 307, 308].includes(anon.status) || (anon.status === 200 && (await anon.text()).includes("/ru/login")), `${path} anon -> ${anon.status}`);
+        for (const role of ["parent", "specialist", "organization", "moderator"]) {
+          const r = await withRole(role);
+          assert.ok(await looksMissing(await fetch(BASE + path, { headers: { Cookie: r.session } })), `${path} ${role}`);
+        }
+      }
+
+      const org = await register(uniq(), { role: "organization" });
+      const name = `Dash ${letters()}`;
+      const saved = await post("/api/organization", { name, orgType: "school", city: "tashkent", description: "We teach", phone: "+998 71 123 45 67" }, { cookie: org.session });
+      assert.equal(saved.status, 200, saved.text);
+      const orgId = (await db.query("SELECT o.id FROM organizations o JOIN users u ON u.id = o.owner_user_id WHERE u.email = $1", [org.email])).rows[0].id;
+
+      const admin = await withRole("admin");
+      const html = await (await fetch(`${BASE}/ru/admin?status=draft&type=school&city=tashkent`, { headers: { Cookie: admin.session } })).text();
+      for (const heading of ["Общая статистика", "Профили", "Заполненность профилей", "Активность", "Организации"]) assert.ok(html.includes(heading), heading);
+      assert.ok(html.includes(name) && html.includes(`/ru/moderation/organizations/${orgId}`), "the organization is listed with a link to its card");
+      assert.ok(!html.includes(org.email) && !html.includes(admin.email), "no e-mail addresses on the dashboard");
+
+      const home = await fetch(`${BASE}/ru`, { headers: { Cookie: admin.session }, redirect: "manual" });
+      const location = home.headers.get("location") ?? "";
+      assert.ok(location.endsWith("/ru/admin") || (home.status === 200 && (await home.text()).includes("/ru/admin")), `home -> ${home.status} ${location}`);
+
+      for (const v of ["' OR 1=1--", "-1", "abc", "a".repeat(500), "TASHKENT"]) {
+        const q = new URLSearchParams({ period: v, status: v, type: v, city: v, page: v });
+        const res = await fetch(`${BASE}/ru/admin?${q}`, { headers: { Cookie: admin.session } });
+        assert.equal(res.status, 200, v.slice(0, 10));
+      }
+    });
   });
 
   describe("notifications", () => {
