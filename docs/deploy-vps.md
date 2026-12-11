@@ -168,6 +168,15 @@ docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml logs bot-db    # "bot-db: role and database ready"
 ```
 
+Если сайт уже работал до этой версии, внутренняя сеть меняет имя (`platform_internal` → `platform-internal`), а
+старые контейнеры остаются привязаны к удалённой сети: `up -d` падает с ошибкой
+`could not find a network matching network mode platform_internal`. Один раз пересоздайте контейнеры (данные в
+томах `db_data` и `documents` сохраняются):
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --force-recreate
+```
+
 2. Код и настройки бота:
 
 ```bash
