@@ -290,3 +290,33 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Ticket status of one document (ADR 0015). Text, not only colour, says the status. */
+.reviewPill {
+  display: inline-block;
+  margin-top: calc(4 * var(--px));
+  padding: 2px calc(10 * var(--px));
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+  border-radius: var(--radius-pill);
+}
+
+.review_pending {
+  background: var(--tint-gold);
+}
+
+.review_approved {
+  color: var(--forest);
+  background: var(--tint-emerald);
+}
+
+.review_rejected {
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-line);
+}
+
+.ticketDoc {
+  display: grid;
+  gap: calc(14 * var(--px));
+}

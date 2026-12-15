@@ -8,6 +8,11 @@ import type { Notice } from "@/lib/notifications/kinds";
 import { notify } from "@/lib/notifications/service";
 import { blockingItems, parseReport, runAutoCheck, type CheckCode, type CheckReport } from "./auto-check";
 import { MAX_DOCUMENTS, type DocumentKind, type DocumentMime } from "./files";
+import {
+  cleanReason, documentReviewTarget, ownerMayDelete, ownerMayUpload,
+  type DocumentReviewAction, type DocumentReviewStatus,
+} from "./document-review";
+import { publicDocumentDownloads, verifyDownload } from "./download-token";
 import { isEditable, moderationTarget, reasonRequired, type ModerationAction, type VerificationStatus } from "./state";
 import { documentStorage } from "./storage";
 
@@ -21,7 +26,11 @@ export type ServiceError =
   | "reason_required";
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ServiceError; missing?: CheckCode[] };
 
-export type DocumentRow = { id: string; kind: DocumentKind; fileName: string; mimeType: DocumentMime; sizeBytes: number; createdAt: Date };
+export type DocumentRow = {
+  id: string; kind: DocumentKind; fileName: string; mimeType: DocumentMime; sizeBytes: number; createdAt: Date;
+  /** The document's own ticket (ADR 0015); the reason is set only for `rejected`. */
+  reviewStatus: DocumentReviewStatus; reviewReason: string;
+};
 
 export type OwnProfile = {
   id: string;
@@ -81,7 +90,8 @@ export async function ownProfile(userId: string): Promise<OwnProfile | null> {
   return rows[0] ? toOwn(rows[0]) : null;
 }
 
-const DOC_COLS = `id, kind, file_name AS "fileName", mime_type AS "mimeType", size_bytes AS "sizeBytes", created_at AS "createdAt"`;
+const DOC_COLS = `id, kind, file_name AS "fileName", mime_type AS "mimeType", size_bytes AS "sizeBytes", created_at AS "createdAt",
+  review_status AS "reviewStatus", review_reason AS "reviewReason"`;
 
 export async function listDocuments(profileId: string): Promise<DocumentRow[]> {
   const { rows } = await db().query<DocumentRow>(
@@ -91,7 +101,7 @@ export async function listDocuments(profileId: string): Promise<DocumentRow[]> {
   return rows;
 }
 
-async function logAccess(client: PoolClient | ReturnType<typeof db>, documentId: string, profileId: string, actorId: string, action: "upload" | "view" | "delete") {
+async function logAccess(client: PoolClient | ReturnType<typeof db>, documentId: string, profileId: string, actorId: string, action: "upload" | "view" | "delete" | "review_open") {
   await client.query(
     "INSERT INTO document_access_log (document_id, specialist_profile_id, actor_user_id, action) VALUES ($1, $2, $3, $4)",
     [documentId, profileId, actorId, action],
@@ -116,9 +126,11 @@ export async function addDocument(
       const { rows } = await client.query<ProfileDbRow>(`SELECT ${PROFILE_COLS} FROM specialist_profiles WHERE user_id = $1 FOR UPDATE`, [userId]);
       const profile = rows[0];
       if (!profile) return { ok: false, error: "not_found" } as const;
-      if (!isEditable(profile.verification_status)) return { ok: false, error: "invalid_transition" } as const;
+      // Each upload is a new ticket; only a blocked profile cannot add documents. Rejected ones do not count to the limit.
+      if (!ownerMayUpload(profile.verification_status)) return { ok: false, error: "invalid_transition" } as const;
       const existing = await client.query<{ count: number; same: boolean }>(
-        "SELECT count(*)::int AS count, coalesce(bool_or(sha256 = $2), false) AS same FROM verification_documents WHERE specialist_profile_id = $1",
+        `SELECT count(*) FILTER (WHERE review_status <> 'rejected')::int AS count, coalesce(bool_or(sha256 = $2), false) AS same
+           FROM verification_documents WHERE specialist_profile_id = $1`,
         [profile.id, sha256],
       );
       if (existing.rows[0].same) return { ok: false, error: "duplicate_document" } as const;
@@ -130,6 +142,10 @@ export async function addDocument(
       );
       const id = inserted.rows[0].id;
       await logAccess(client, id, profile.id, userId, "upload");
+      await client.query(
+        "INSERT INTO document_review_events (document_id, specialist_profile_id, actor_user_id, from_status, to_status) VALUES ($1, $2, $3, NULL, 'pending')",
+        [id, profile.id, userId],
+      );
       await storage.put(id, doc.bytes);
       written = id;
       return { ok: true, value: { id } } as const;
@@ -146,16 +162,16 @@ export async function deleteDocument(userId: string, documentId: string): Promis
   const storage = documentStorage();
   if (!storage) return { ok: false, error: "not_configured" };
   const result = await transaction(async (client): Promise<Result<null>> => {
-    const { rows } = await client.query<{ profile_id: string; status: VerificationStatus }>(
-      `SELECT p.id AS profile_id, p.verification_status AS status
+    const { rows } = await client.query<{ profile_id: string; status: VerificationStatus; review: DocumentReviewStatus }>(
+      `SELECT p.id AS profile_id, p.verification_status AS status, d.review_status AS review
          FROM verification_documents d JOIN specialist_profiles p ON p.id = d.specialist_profile_id
         WHERE d.id = $1 AND p.user_id = $2
-          FOR UPDATE OF p`,
+          FOR UPDATE OF p, d`,
       [documentId, userId],
     );
     const row = rows[0];
     if (!row) return { ok: false, error: "not_found" };
-    if (!isEditable(row.status)) return { ok: false, error: "invalid_transition" };
+    if (!ownerMayDelete(row.review, isEditable(row.status))) return { ok: false, error: "invalid_transition" };
     await client.query("DELETE FROM verification_documents WHERE id = $1", [documentId]);
     await logAccess(client, documentId, row.profile_id, userId, "delete");
     return { ok: true, value: null };
@@ -169,7 +185,7 @@ async function checkReport(client: PoolClient, profile: ProfileDbRow): Promise<C
   const docs = await client.query<{ kind: string; mime_type: string; shared: boolean }>(
     `SELECT d.kind, d.mime_type,
             EXISTS (SELECT 1 FROM verification_documents o WHERE o.sha256 = d.sha256 AND o.specialist_profile_id <> d.specialist_profile_id) AS shared
-       FROM verification_documents d WHERE d.specialist_profile_id = $1`,
+       FROM verification_documents d WHERE d.specialist_profile_id = $1 AND d.review_status <> 'rejected'`,
     [profile.id],
   );
   const sameName = await client.query<{ count: number }>(
@@ -244,29 +260,44 @@ export const REASON_MAX = 1000;
 
 export type Viewer = { id: string } & RoleHolder;
 
+/** A signed download token from the link's query (`exp`, `sig`); see download-token.ts. */
+export type DownloadToken = { exp: string | null; sig: string | null };
+
 /**
- * A document's file for the owner of the profile or a moderator / administrator; null for everyone else, exactly as
- * for an unknown id. Every successful read is logged.
+ * A document's file, or null for everyone without access, exactly as for an unknown id. Every successful read is
+ * logged. Access (ADR 0015):
+ *   - the owner of the profile: by session;
+ *   - a moderator / administrator: by session plus a short-lived link signed for them;
+ *   - any other signed-in user: only when PUBLIC_DOCUMENT_DOWNLOADS is on, the document is approved, the profile is
+ *     published, and the link was signed for them.
  */
-export async function readDocument(viewer: Viewer, documentId: string): Promise<{ meta: DocumentRow; bytes: Buffer } | null> {
+export async function readDocument(viewer: Viewer, documentId: string, token: DownloadToken = { exp: null, sig: null }): Promise<{ meta: DocumentRow; bytes: Buffer } | null> {
   if (!isUuid(documentId)) return null;
   const storage = documentStorage();
   if (!storage) return null;
-  const { rows } = await db().query<DocumentRow & { profileId: string; ownerId: string | null }>(
+  const { rows } = await db().query<DocumentRow & { profileId: string; ownerId: string | null; published: boolean }>(
     `SELECT d.id, d.kind, d.file_name AS "fileName", d.mime_type AS "mimeType", d.size_bytes AS "sizeBytes",
-            d.created_at AS "createdAt", p.id AS "profileId", p.user_id AS "ownerId"
+            d.created_at AS "createdAt", d.review_status AS "reviewStatus", d.review_reason AS "reviewReason",
+            p.id AS "profileId", p.user_id AS "ownerId", p.is_published AS published
        FROM verification_documents d JOIN specialist_profiles p ON p.id = d.specialist_profile_id
       WHERE d.id = $1`,
     [documentId],
   );
   const row = rows[0];
-  if (!row || !(row.ownerId === viewer.id || isStaff(viewer))) return null;
+  if (!row) return null;
+  const signed = () => verifyDownload(row.id, viewer.id, token.exp, token.sig);
+  const allowed =
+    row.ownerId === viewer.id ||
+    (isStaff(viewer) && signed()) ||
+    (publicDocumentDownloads() && row.reviewStatus === "approved" && row.published && signed());
+  if (!allowed) return null;
   const bytes = await storage.get(row.id);
   if (!bytes) return null;
   await logAccess(db(), row.id, row.profileId, viewer.id, "view");
-  const { profileId: _p, ownerId: _o, ...meta } = row;
+  const { profileId: _p, ownerId: _o, published: _pub, ...meta } = row;
   void _p;
   void _o;
+  void _pub;
   return { meta, bytes };
 }
 
@@ -386,4 +417,153 @@ export async function decide(actor: Viewer, profileId: string, action: Moderatio
     const notices = profile.user_id ? [await notify(client, { userId: profile.user_id, kind: "verification_decision", entityId: profile.id, status: to })] : [];
     return { ok: true, value: { status: to, notices } };
   });
+}
+
+// ---------- Document tickets (ADR 0015) ----------
+
+export const TICKET_PAGE_SIZE = 20;
+
+export type TicketRow = {
+  id: string;
+  kind: DocumentKind;
+  reviewStatus: DocumentReviewStatus;
+  uploadedAt: Date;
+  reviewedAt: Date | null;
+  profileId: string;
+  displayName: string;
+  category: string;
+};
+
+/**
+ * Document tickets in one status: pending ones oldest first (first come, first served), decided ones latest decision
+ * first. Staff only (the page checks the role); the viewer's own documents are never listed.
+ */
+export async function documentQueue(viewer: Viewer, status: DocumentReviewStatus, page: number): Promise<{ rows: TicketRow[]; total: number }> {
+  if (!isStaff(viewer)) return { rows: [], total: 0 };
+  const order = status === "pending" ? "d.created_at, d.id" : "d.reviewed_at DESC NULLS LAST, d.id";
+  const { rows } = await db().query<TicketRow & { total: number }>(
+    `SELECT d.id, d.kind, d.review_status AS "reviewStatus", d.created_at AS "uploadedAt", d.reviewed_at AS "reviewedAt",
+            p.id AS "profileId", p.display_name AS "displayName", p.category, count(*) OVER ()::int AS total
+       FROM verification_documents d JOIN specialist_profiles p ON p.id = d.specialist_profile_id
+      WHERE d.review_status = $1 AND NOT p.is_demo AND p.user_id IS DISTINCT FROM $2
+      ORDER BY ${order}
+      LIMIT $3 OFFSET $4`,
+    [status, viewer.id, TICKET_PAGE_SIZE, (page - 1) * TICKET_PAGE_SIZE],
+  );
+  return { rows: rows.map(({ total: _t, ...r }) => (void _t, r)), total: rows[0]?.total ?? 0 };
+}
+
+/** Number of documents waiting for a decision (the moderation tab's counter). */
+export async function pendingDocumentCount(viewer: Viewer): Promise<number> {
+  if (!isStaff(viewer)) return 0;
+  const { rows } = await db().query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM verification_documents d JOIN specialist_profiles p ON p.id = d.specialist_profile_id
+      WHERE d.review_status = 'pending' AND NOT p.is_demo AND p.user_id IS DISTINCT FROM $1`,
+    [viewer.id],
+  );
+  return rows[0].n;
+}
+
+export type TicketHistoryRow = { id: string; actor: "specialist" | "staff" | "system"; fromStatus: DocumentReviewStatus | null; toStatus: DocumentReviewStatus; reason: string; createdAt: Date };
+
+export type DocumentTicket = {
+  document: DocumentRow & { reviewedAt: Date | null };
+  /** The same file is attached to another profile (a warning for the moderator, not a verdict). */
+  sharedWithOthers: boolean;
+  case: ModerationCase;
+  history: TicketHistoryRow[];
+};
+
+/**
+ * One ticket for a moderator: the document, the owner's profile and questionnaire, the decision history. Staff only;
+ * a moderator's own document looks like an unknown one. Opening it is logged as `review_open`.
+ */
+export async function documentTicket(viewer: Viewer, documentId: string): Promise<DocumentTicket | null> {
+  if (!isStaff(viewer) || !isUuid(documentId)) return null;
+  const { rows } = await db().query<DocumentRow & { reviewedAt: Date | null; profileId: string; ownerId: string | null; shared: boolean }>(
+    `SELECT d.id, d.kind, d.file_name AS "fileName", d.mime_type AS "mimeType", d.size_bytes AS "sizeBytes", d.created_at AS "createdAt",
+            d.review_status AS "reviewStatus", d.review_reason AS "reviewReason", d.reviewed_at AS "reviewedAt", p.id AS "profileId", p.user_id AS "ownerId",
+            EXISTS (SELECT 1 FROM verification_documents o WHERE o.sha256 = d.sha256 AND o.specialist_profile_id <> d.specialist_profile_id) AS shared
+       FROM verification_documents d JOIN specialist_profiles p ON p.id = d.specialist_profile_id
+      WHERE d.id = $1`,
+    [documentId],
+  );
+  const row = rows[0];
+  if (!row || row.ownerId === viewer.id) return null;
+  const c = await moderationCase(row.profileId);
+  if (!c) return null;
+  const events = await db().query<{ id: string; actor_user_id: string | null; from_status: DocumentReviewStatus | null; to_status: DocumentReviewStatus; reason: string; created_at: Date }>(
+    "SELECT id::text, actor_user_id, from_status, to_status, reason, created_at FROM document_review_events WHERE document_id = $1 ORDER BY id",
+    [row.id],
+  );
+  await logAccess(db(), row.id, row.profileId, viewer.id, "review_open");
+  const { profileId: _p, ownerId: _o, shared, ...document } = row;
+  void _p;
+  void _o;
+  return {
+    document,
+    sharedWithOthers: shared,
+    case: c,
+    history: events.rows.map((e) => ({
+      id: e.id,
+      actor: e.actor_user_id === null ? "system" : e.actor_user_id === row.ownerId ? "specialist" : "staff",
+      fromStatus: e.from_status,
+      toStatus: e.to_status,
+      reason: e.reason,
+      createdAt: e.created_at,
+    })),
+  };
+}
+
+/**
+ * A moderator's decision on one document ticket. Staff only; nobody decides on their own document. Recorded in
+ * document_review_events and audit_events (ids and status codes only); the owner gets a notification and reads the
+ * reason on the documents page.
+ */
+export async function decideDocument(
+  actor: Viewer, documentId: string, action: DocumentReviewAction, rawReason: unknown,
+): Promise<Result<{ status: DocumentReviewStatus; notices: Notice[] }>> {
+  if (!isStaff(actor) || !isUuid(documentId)) return { ok: false, error: "not_found" };
+  const reason = cleanReason(action, rawReason);
+  if (reason === null) return { ok: false, error: "reason_required" };
+  return transaction(async (client) => {
+    const { rows } = await client.query<{ id: string; status: DocumentReviewStatus; profile_id: string; owner_id: string | null }>(
+      `SELECT d.id, d.review_status AS status, p.id AS profile_id, p.user_id AS owner_id
+         FROM verification_documents d JOIN specialist_profiles p ON p.id = d.specialist_profile_id
+        WHERE d.id = $1
+          FOR UPDATE OF d`,
+      [documentId],
+    );
+    const doc = rows[0];
+    if (!doc || doc.owner_id === actor.id) return { ok: false, error: "not_found" };
+    const to = documentReviewTarget(action, doc.status);
+    if (!to) return { ok: false, error: "invalid_transition" };
+    await client.query(
+      "UPDATE verification_documents SET review_status = $2, review_reason = $3, reviewed_by = $4, reviewed_at = now() WHERE id = $1",
+      [doc.id, to, reason, actor.id],
+    );
+    await client.query(
+      "INSERT INTO document_review_events (document_id, specialist_profile_id, actor_user_id, from_status, to_status, reason) VALUES ($1, $2, $3, $4, $5, $6)",
+      [doc.id, doc.profile_id, actor.id, doc.status, to, reason],
+    );
+    await client.query(
+      "INSERT INTO audit_events (actor_user_id, action, target_user_id, details) VALUES ($1, $2, $3, $4)",
+      [actor.id, `document.${action}`, doc.owner_id, JSON.stringify({ documentId: doc.id, profileId: doc.profile_id, from: doc.status, to })],
+    );
+    const notices = doc.owner_id ? [await notify(client, { userId: doc.owner_id, kind: "document_decision", entityId: doc.id, status: to })] : [];
+    return { ok: true, value: { status: to, notices } };
+  });
+}
+
+export type PublicDocument = { id: string; kind: DocumentKind; fileName: string; reviewedAt: Date | null };
+
+/** Approved documents of a profile, for its public card. Pending and rejected ones are never returned. */
+export async function approvedDocuments(profileId: string): Promise<PublicDocument[]> {
+  if (!isUuid(profileId)) return [];
+  const { rows } = await db().query<PublicDocument>(
+    `SELECT id, kind, file_name AS "fileName", reviewed_at AS "reviewedAt" FROM verification_documents
+      WHERE specialist_profile_id = $1 AND review_status = 'approved' ORDER BY reviewed_at, id`,
+    [profileId],
+  );
+  return rows;
 }
