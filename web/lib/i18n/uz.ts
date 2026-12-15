@@ -620,6 +620,17 @@ export const uz: Messages = {
       activityDays: "Kunlar bóyiça kórsatiş",
       statsLink: "Batafsil statistika",
       statsLinkHint: "Rollar bóyiça foydalanuvçilar, şaharlar va yónalişlar bóyiça profillar, profillarning tóldirilganligi.",
+      chart: {
+        metric: "Kórsatkiç",
+        chartTitle: "{metric} kunlar bóyiça",
+        summary: "{n} kunda {metric}: jami {total}. Bir kunda eng kópi — {max} ({date}).",
+        empty: "Bu davrda heç narsa bólmadi.",
+        delta: "{days} kunda +{n}",
+        noDelta: "{days} kunda yangilari yóq",
+        average: "Órtaça tóldirilganlik",
+        bandsLabel: "Tóldirilganlik bóyiça profillar",
+        perDay: "{date}: {n}",
+      },
       table: {
         name: "Ism va poçta",
         open: "Kartani oçiş",

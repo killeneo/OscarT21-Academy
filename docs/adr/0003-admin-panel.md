@@ -73,3 +73,6 @@ column from 1024px, a sideways strip on phones):
   block), so the list has no destructive buttons.
 - The menu also links the moderation queues with how many cases wait (`getAttention` in `lib/admin/dashboard.ts`,
   totals only). The moderation section keeps its own tabs.
+- Charts (2026-12-15): activity is a column chart of one measure at a time (tiles with the period totals switch
+  it, `?metric=`), breakdowns are bar lists and completeness a stacked bar of the four bands. Every chart is
+  `aria-hidden`: a written summary, the legend and the folded day-by-day table carry the same numbers.

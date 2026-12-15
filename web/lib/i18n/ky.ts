@@ -620,6 +620,17 @@ export const ky: Messages = {
       activityDays: "Күндөр боюнча көрсөтүү",
       statsLink: "Толук статистика",
       statsLinkHint: "Ролдор боюнча колдонуучулар, шаарлар жана багыттар боюнча профилдер, профилдердин толтурулушу.",
+      chart: {
+        metric: "Көрсөткүч",
+        chartTitle: "{metric} күндөр боюнча",
+        summary: "{n} күндө {metric}: баары {total}. Бир күндө эң көбү — {max} ({date}).",
+        empty: "Бул мезгилде эч нерсе болгон жок.",
+        delta: "{days} күндө +{n}",
+        noDelta: "{days} күндө жаңылары жок",
+        average: "Орточо толтурулушу",
+        bandsLabel: "Толтурулушу боюнча профилдер",
+        perDay: "{date}: {n}",
+      },
       table: {
         name: "Аты жана почта",
         open: "Карточканы ачуу",

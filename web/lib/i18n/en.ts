@@ -619,6 +619,17 @@ export const en: Messages = {
       activityDays: "Show by day",
       statsLink: "Detailed statistics",
       statsLinkHint: "Users by role, profiles by city and specialization, profile completeness.",
+      chart: {
+        metric: "Measure",
+        chartTitle: "{metric} by day",
+        summary: "{metric} over {n} days: {total} in total. Most in a day: {max} ({date}).",
+        empty: "Nothing happened in this period.",
+        delta: "+{n} in {days} days",
+        noDelta: "none new in {days} days",
+        average: "Average completeness",
+        bandsLabel: "Profiles by completeness",
+        perDay: "{date}: {n}",
+      },
       table: {
         name: "Name and email",
         open: "Open card",

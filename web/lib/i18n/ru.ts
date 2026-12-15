@@ -618,6 +618,17 @@ export const ru = {
       activityDays: "Показать по дням",
       statsLink: "Подробная статистика",
       statsLinkHint: "Пользователи по ролям, профили по городам и специализациям, заполненность профилей.",
+      chart: {
+        metric: "Показатель",
+        chartTitle: "{metric} по дням",
+        summary: "{metric} за {n} дней: всего {total}. Больше всего за день — {max} ({date}).",
+        empty: "За этот период ничего не было.",
+        delta: "+{n} за {days} дней",
+        noDelta: "за {days} дней новых нет",
+        average: "Средняя заполненность",
+        bandsLabel: "Профили по заполненности",
+        perDay: "{date}: {n}",
+      },
       table: {
         name: "Имя и почта",
         open: "Открыть карточку",

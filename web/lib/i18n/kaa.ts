@@ -620,6 +620,17 @@ export const kaa: Messages = {
       activityDays: "Kúnler boyınsha kórsetiw",
       statsLink: "Tolıq statistika",
       statsLinkHint: "Roller boyınsha paydalanıwshılar, qalalar hám baǵdarlar boyınsha profiller, profillerdiń toltırılıwı.",
+      chart: {
+        metric: "Kórsetkish",
+        chartTitle: "{metric} kúnler boyınsha",
+        summary: "{n} kúnde {metric}: barlıǵı {total}. Bir kúnde eń kóbi — {max} ({date}).",
+        empty: "Bul dáwirde hesh nárse bolmadı.",
+        delta: "{days} kúnde +{n}",
+        noDelta: "{days} kúnde jańaları joq",
+        average: "Ortasha toltırılıw",
+        bandsLabel: "Toltırılıwı boyınsha profiller",
+        perDay: "{date}: {n}",
+      },
       table: {
         name: "Atı hám pochta",
         open: "Kartanı ashıw",

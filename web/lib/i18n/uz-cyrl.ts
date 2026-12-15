@@ -620,6 +620,17 @@ export const uzCyrl: Messages = {
       activityDays: "Кунлар бўйича кўрсатиш",
       statsLink: "Батафсил статистика",
       statsLinkHint: "Роллар бўйича фойдаланувчилар, шаҳарлар ва йўналишлар бўйича профиллар, профилларнинг тўлдирилганлиги.",
+      chart: {
+        metric: "Кўрсаткич",
+        chartTitle: "{metric} кунлар бўйича",
+        summary: "{n} кунда {metric}: жами {total}. Бир кунда энг кўпи — {max} ({date}).",
+        empty: "Бу даврда ҳеч нарса бўлмади.",
+        delta: "{days} кунда +{n}",
+        noDelta: "{days} кунда янгилари йўқ",
+        average: "Ўртача тўлдирилганлик",
+        bandsLabel: "Тўлдирилганлик бўйича профиллар",
+        perDay: "{date}: {n}",
+      },
       table: {
         name: "Исм ва почта",
         open: "Картани очиш",

@@ -70,7 +70,9 @@ function Stats({ items, nf }: { items: [string, number | string][]; nf: Intl.Num
   );
 }
 
-/** A count per value with its share; the bar repeats the share that is also written as a number. */
+type P = Messages["admin"]["panel"];
+
+/** A count per value with its share, as a bar list; the table keeps the numbers readable by screen readers. */
 function Breakdown({ id, caption, rows, t, nf }: { id: string; caption: string; rows: { label: string; n: number }[]; t: T; nf: Intl.NumberFormat }) {
   const total = rows.reduce((x, r) => x + r.n, 0);
   return (
@@ -81,13 +83,11 @@ function Breakdown({ id, caption, rows, t, nf }: { id: string; caption: string; 
       {rows.length === 0 || total === 0 ? (
         <p className={cabinet.muted}>{t.empty}</p>
       ) : (
-        <table className={d.table} aria-labelledby={id}>
-          <thead>
+        <table className={a.barTable} aria-labelledby={id}>
+          <thead className="sr-only">
             <tr>
               <th scope="col">{t.value}</th>
-              <th scope="col" className={d.num}>
-                {t.count}
-              </th>
+              <th scope="col">{t.count}</th>
               <th scope="col">{t.share}</th>
             </tr>
           </thead>
@@ -97,14 +97,12 @@ function Breakdown({ id, caption, rows, t, nf }: { id: string; caption: string; 
               return (
                 <tr key={`${r.label}-${i}`}>
                   <th scope="row">{r.label}</th>
-                  <td className={d.num}>{nf.format(r.n)}</td>
-                  <td>
-                    <span className={d.shareCell}>
-                      <span className={d.bar} aria-hidden="true">
-                        <span style={{ width: `${pct}%` }} />
-                      </span>
-                      {fill(t.pct, { n: pct })}
+                  <td className={a.barValue}>{nf.format(r.n)}</td>
+                  <td className={a.barShare}>
+                    <span className={a.barTrack} aria-hidden="true">
+                      <span style={{ width: `${Math.max(pct, r.n > 0 ? 1 : 0)}%` }} />
                     </span>
+                    {fill(t.pct, { n: pct })}
                   </td>
                 </tr>
               );
@@ -116,7 +114,11 @@ function Breakdown({ id, caption, rows, t, nf }: { id: string; caption: string; 
   );
 }
 
-function CompletenessTable({ id, caption, fields, s, t, nf }: { id: string; caption: string; fields: string; s: CompletenessSummary; t: T; nf: Intl.NumberFormat }) {
+/** One hue, light to dark: the ramp passes the ordinal checks (monotone lightness, light end >= 2:1 on white). */
+const BAND_COLORS = ["#8fafe0", "#5a88cf", "#2b5aa8", "#0f2a5c"] as const;
+
+/** Average completeness, a stacked bar of the four bands and a legend that carries every number. */
+function CompletenessTable({ id, caption, fields, s, t, c, nf }: { id: string; caption: string; fields: string; s: CompletenessSummary; t: T; c: P["chart"]; nf: Intl.NumberFormat }) {
   return (
     <div className={d.block}>
       <h3 id={id} className={d.caption}>
@@ -126,37 +128,26 @@ function CompletenessTable({ id, caption, fields, s, t, nf }: { id: string; capt
         <p className={cabinet.muted}>{t.empty}</p>
       ) : (
         <>
-          <p className={d.lead}>{fill(t.completeness.average, { n: s.average, total: nf.format(s.total) })}</p>
-          <table className={d.table} aria-labelledby={id}>
-            <thead>
-              <tr>
-                <th scope="col">{t.completeness.band}</th>
-                <th scope="col" className={d.num}>
-                  {t.count}
-                </th>
-                <th scope="col">{t.share}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {COMPLETENESS_BANDS.map((b) => {
-                const pct = share(s.bands[b], s.total);
-                return (
-                  <tr key={b}>
-                    <th scope="row">{t.completeness.bands[b]}</th>
-                    <td className={d.num}>{nf.format(s.bands[b])}</td>
-                    <td>
-                      <span className={d.shareCell}>
-                        <span className={d.bar} aria-hidden="true">
-                          <span style={{ width: `${pct}%` }} />
-                        </span>
-                        {fill(t.pct, { n: pct })}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <p className={a.bigNumber}>
+            {fill(t.pct, { n: s.average })}
+            <span className={a.sub}>{fill(t.completeness.average, { n: s.average, total: nf.format(s.total) })}</span>
+          </p>
+          <div className={a.stack100} aria-hidden="true">
+            {COMPLETENESS_BANDS.map((b, i) =>
+              s.bands[b] > 0 ? <span key={b} style={{ flexGrow: s.bands[b], background: BAND_COLORS[i] }} /> : null,
+            )}
+          </div>
+          <ul className={a.legend} aria-label={c.bandsLabel}>
+            {COMPLETENESS_BANDS.map((b, i) => (
+              <li key={b}>
+                <span className={a.swatch} style={{ background: BAND_COLORS[i] }} aria-hidden="true" />
+                <span>{t.completeness.bands[b]}</span>
+                <span className={a.legendValue}>
+                  {nf.format(s.bands[b])} · {fill(t.pct, { n: share(s.bands[b], s.total) })}
+                </span>
+              </li>
+            ))}
+          </ul>
         </>
       )}
       <p className={v.hint}>{fields}</p>
@@ -164,19 +155,98 @@ function CompletenessTable({ id, caption, fields, s, t, nf }: { id: string; capt
   );
 }
 
-/** Totals for the period, and the day-by-day table folded away (it is long). */
-function ActivityTable({ days, t, nf, lang, showByDay }: { days: ActivityDay[]; t: T; nf: Intl.NumberFormat; lang: Locale; showByDay: string }) {
+const METRICS = ["registrations", "requests", "messages", "lessons", "complaints", "decisions"] as const;
+type Metric = (typeof METRICS)[number];
+const parseMetric = (raw: string | string[] | undefined): Metric => {
+  const x = Array.isArray(raw) ? raw[0] : raw;
+  return (METRICS as readonly string[]).includes(x ?? "") ? (x as Metric) : "registrations";
+};
+
+/** Round axis steps (1, 2, 5 × 10^k) so that the top tick is a clean number above the maximum. */
+function ticks(max: number): number[] {
+  const raw = Math.max(1, max / 4);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((k) => k * mag).find((s) => s >= raw) ?? raw;
+  const top = Math.ceil(max / step) * step;
+  const out: number[] = [];
+  for (let x = 0; x <= top + step / 2; x += step) out.push(Math.round(x));
+  return out;
+}
+
+/**
+ * Activity: one tile per measure (its total for the period, a link that puts it on the chart), the chosen measure as
+ * columns by day, and the full day-by-day table folded away. The chart is a picture of the table: hidden from
+ * screen readers, which get the written summary and the table.
+ */
+function Activity({ days, metric, period, t, p, nf, lang, href }: {
+  days: ActivityDay[]; metric: Metric; period: number; t: T; p: P; nf: Intl.NumberFormat; lang: Locale; href: (period: number, metric: Metric) => string;
+}) {
   const x = t.activity;
-  const cols = ["registrations", "requests", "messages", "lessons", "complaints", "decisions"] as const;
-  const totals = cols.map((c) => [x[c], days.reduce((sum, day) => sum + day[c], 0)] as [string, number]);
-  const max = Math.max(1, ...days.map((day) => day.registrations));
   const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium", timeZone: "UTC" });
+  const short = new Intl.DateTimeFormat(localeNames[lang].numbers, { day: "numeric", month: "short", timeZone: "UTC" });
+  const dayDate = (day: string) => new Date(`${day}T00:00:00Z`);
+  const total = (c: Metric) => days.reduce((sum, day) => sum + day[c], 0);
+  const sum = total(metric);
+  const peak = days.reduce<ActivityDay | null>((best, day) => (!best || day[metric] > best[metric] ? day : best), null);
+  const max = peak ? peak[metric] : 0;
+  const scale = ticks(max);
+  const top = scale.at(-1) || 1;
+
   return (
     <>
+      <nav aria-label={x.period} className={a.segmented}>
+        {DASHBOARD_PERIODS.map((n) => (
+          <a key={n} href={href(n, metric)} aria-current={n === period ? "page" : undefined}>
+            {fill(x.days, { n })}
+          </a>
+        ))}
+      </nav>
+
       <h3 className={d.caption}>{x.totals}</h3>
-      <Stats items={totals} nf={nf} />
+      <ul className={a.metrics} aria-label={p.chart.metric}>
+        {METRICS.map((c) => (
+          <li key={c}>
+            <a href={href(period, c)} className={a.metric} aria-current={c === metric ? "true" : undefined}>
+              <span className={a.metricValue}>{nf.format(total(c))}</span>
+              <span className={a.metricName}>{x[c]}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+
+      <h3 className={d.caption}>{fill(p.chart.chartTitle, { metric: x[metric] })}</h3>
+      {sum === 0 || !peak ? (
+        <p className={cabinet.muted}>{p.chart.empty}</p>
+      ) : (
+        <>
+          <div className={a.chart} aria-hidden="true">
+            <div className={a.plot}>
+              {scale.map((tick) => (
+                <div key={tick} className={a.gridline} style={{ bottom: `${(tick / top) * 100}%` }}>
+                  <span>{nf.format(tick)}</span>
+                </div>
+              ))}
+              <div className={a.columns}>
+                {days.map((day) => (
+                  <div key={day.day} className={a.column} title={fill(p.chart.perDay, { date: date.format(dayDate(day.day)), n: nf.format(day[metric]) })}>
+                    <span style={{ height: `${(day[metric] / top) * 100}%`, minHeight: day[metric] > 0 ? 3 : 0 }} />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className={a.xaxis}>
+              <span>{short.format(dayDate(days[0].day))}</span>
+              <span>{short.format(dayDate(days[days.length - 1].day))}</span>
+            </div>
+          </div>
+          <p className={a.hint}>
+            {fill(p.chart.summary, { metric: x[metric], n: period, total: nf.format(sum), max: nf.format(max), date: date.format(dayDate(peak.day)) })}
+          </p>
+        </>
+      )}
+
       <details className={a.more}>
-        <summary>{showByDay}</summary>
+        <summary>{p.activityDays}</summary>
         <h3 id="activity-days" className={d.caption}>
           {x.byDay}
         </h3>
@@ -186,7 +256,7 @@ function ActivityTable({ days, t, nf, lang, showByDay }: { days: ActivityDay[]; 
             <thead>
               <tr>
                 <th scope="col">{x.date}</th>
-                {cols.map((c) => (
+                {METRICS.map((c) => (
                   <th key={c} scope="col" className={d.num}>
                     {x[c]}
                   </th>
@@ -197,20 +267,11 @@ function ActivityTable({ days, t, nf, lang, showByDay }: { days: ActivityDay[]; 
               {[...days].reverse().map((day) => (
                 <tr key={day.day}>
                   <th scope="row">
-                    <time dateTime={day.day}>{date.format(new Date(`${day.day}T00:00:00Z`))}</time>
+                    <time dateTime={day.day}>{date.format(dayDate(day.day))}</time>
                   </th>
-                  {cols.map((c) => (
+                  {METRICS.map((c) => (
                     <td key={c} className={d.num}>
-                      {c === "registrations" ? (
-                        <span className={d.shareCell}>
-                          <span className={d.bar} aria-hidden="true">
-                            <span style={{ width: `${share(day.registrations, max)}%` }} />
-                          </span>
-                          {nf.format(day[c])}
-                        </span>
-                      ) : (
-                        nf.format(day[c])
-                      )}
+                      {nf.format(day[c])}
                     </td>
                   ))}
                 </tr>
@@ -238,13 +299,22 @@ function link(here: string, q: DashboardQuery, change: Partial<DashboardQuery>, 
 
 /** The administrator's start page: what waits for a decision, the key figures and recent activity. */
 async function HomeBody({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) {
-  const q = parseDashboardQuery(await searchParams);
+  const query = await searchParams;
+  const q = parseDashboardQuery(query);
+  const metric = parseMetric(query.metric);
   const here = `/${lang}/admin`;
   const user = await adminOnly(lang, here);
   const m = getMessages(lang);
   const t = m.admin.dashboard;
   const p = m.admin.panel;
   const nf = new Intl.NumberFormat(localeNames[lang].numbers);
+  const href = (period: number, c: Metric) => {
+    const s = new URLSearchParams();
+    if (period !== 30) s.set("period", String(period));
+    if (c !== "registrations") s.set("metric", c);
+    const qs = s.toString();
+    return `${here}${qs ? `?${qs}` : ""}#activity`;
+  };
 
   const [attention, overview, profiles, activity] = await Promise.all([
     loadAttention(),
@@ -259,15 +329,18 @@ async function HomeBody({ lang, searchParams }: { lang: Locale; searchParams: Pr
         ["complaints", p.attention.complaints, attention.complaints, `/${lang}/moderation/complaints`],
       ] as const)
     : null;
+  const added = (c: Metric) => (activity ? activity.reduce((sum, day) => sum + day[c], 0) : null);
+  const delta = (n: number | null) =>
+    n === null ? null : n > 0 ? fill(p.chart.delta, { n: nf.format(n), days: q.period }) : fill(p.chart.noDelta, { days: q.period });
 
   return (
     <Frame lang={lang} user={user} section="home" m={m}>
       <Section id="attention" title={p.attention.title}>
         {queues ? (
           <ul className={a.tiles} style={{ marginTop: 16 }}>
-            {queues.map(([key, text, n, href]) => (
+            {queues.map(([key, text, n, to]) => (
               <li key={key}>
-                <a href={href} className={`${a.tile} ${n > 0 ? a.tileWaiting : ""}`}>
+                <a href={to} className={`${a.tile} ${n > 0 ? a.tileWaiting : ""}`}>
                   <span className={a.tileNumber}>{nf.format(n)}</span>
                   <span className={a.tileLabel}>{text}</span>
                   {n > 0 ? (
@@ -291,15 +364,16 @@ async function HomeBody({ lang, searchParams }: { lang: Locale; searchParams: Pr
           <dl className={a.figures} style={{ marginTop: 16 }}>
             {(
               [
-                [p.key.users, overview.users.total],
-                [p.key.specialists, profiles.specialists.published],
-                [p.key.requests, overview.requests.total],
-                [p.key.active7, overview.sessions.users7d],
+                [p.key.users, overview.users.total, delta(added("registrations"))],
+                [p.key.specialists, profiles.specialists.published, null],
+                [p.key.requests, overview.requests.total, delta(added("requests"))],
+                [p.key.active7, overview.sessions.users7d, null],
               ] as const
-            ).map(([k, n]) => (
+            ).map(([k, n, change]) => (
               <div key={k} className={a.figure}>
                 <dt>{k}</dt>
                 <dd>{nf.format(n)}</dd>
+                {change ? <dd className={a.delta}>{change}</dd> : null}
               </div>
             ))}
           </dl>
@@ -309,22 +383,7 @@ async function HomeBody({ lang, searchParams }: { lang: Locale; searchParams: Pr
       </Section>
 
       <Section id="activity" title={t.activity.title}>
-        <form method="get" action={`${here}#activity`} className={d.form}>
-          <div className={v.field}>
-            <label htmlFor="dash-period">{t.activity.period}</label>
-            <select id="dash-period" name="period" className={v.input} defaultValue={String(q.period)}>
-              {DASHBOARD_PERIODS.map((x) => (
-                <option key={x} value={x}>
-                  {fill(t.activity.days, { n: x })}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button type="submit" className={requests.primary}>
-            {t.activity.apply}
-          </button>
-        </form>
-        {activity ? <ActivityTable days={activity} t={t} nf={nf} lang={lang} showByDay={p.activityDays} /> : <Failed t={t} />}
+        {activity ? <Activity days={activity} metric={metric} period={q.period} t={t} p={p} nf={nf} lang={lang} href={href} /> : <Failed t={t} />}
       </Section>
 
       <a href={`/${lang}/admin/stats`} className={`${a.panel} ${a.next}`}>
@@ -473,9 +532,9 @@ async function StatsBody({ lang }: { lang: Locale }) {
         <p className={d.lead}>{t.completeness.intro}</p>
         {completeness ? (
           <div className={d.grid}>
-            <CompletenessTable id="cp-spec" caption={t.profiles.specialists} fields={fill(t.completeness.fields.specialist, { n: COMPLETENESS_FIELDS.specialist })} s={completeness.specialists} t={t} nf={nf} />
-            <CompletenessTable id="cp-par" caption={t.profiles.parents} fields={fill(t.completeness.fields.parent, { n: COMPLETENESS_FIELDS.parent })} s={completeness.parents} t={t} nf={nf} />
-            <CompletenessTable id="cp-org" caption={t.profiles.organizations} fields={fill(t.completeness.fields.organization, { n: COMPLETENESS_FIELDS.organization })} s={completeness.organizations} t={t} nf={nf} />
+            <CompletenessTable id="cp-spec" caption={t.profiles.specialists} fields={fill(t.completeness.fields.specialist, { n: COMPLETENESS_FIELDS.specialist })} s={completeness.specialists} t={t} c={m.admin.panel.chart} nf={nf} />
+            <CompletenessTable id="cp-par" caption={t.profiles.parents} fields={fill(t.completeness.fields.parent, { n: COMPLETENESS_FIELDS.parent })} s={completeness.parents} t={t} c={m.admin.panel.chart} nf={nf} />
+            <CompletenessTable id="cp-org" caption={t.profiles.organizations} fields={fill(t.completeness.fields.organization, { n: COMPLETENESS_FIELDS.organization })} s={completeness.organizations} t={t} c={m.admin.panel.chart} nf={nf} />
           </div>
         ) : (
           <Failed t={t} />
