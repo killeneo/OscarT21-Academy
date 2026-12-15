@@ -6,6 +6,7 @@ import { getMessages, localeNames, type Locale } from "@/lib/i18n";
 import { listCategories } from "@/lib/search/specialists";
 import { MAX_DOCUMENTS } from "@/lib/verification/files";
 import { latestReason, listDocuments, ownProfile, previewCheck } from "@/lib/verification/service";
+import { ownerMayUpload } from "@/lib/verification/document-review";
 import { isEditable } from "@/lib/verification/state";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
@@ -94,8 +95,9 @@ async function Body({ lang }: { lang: Locale }) {
                 {t.docsTitle}
               </h2>
               <p className={`${v.privacy} ${v.section}`}>{t.privacy}</p>
-              <DocumentList docs={docs} m={t} numbers={numbers} canDelete={editable} />
-              {editable ? (
+              <p className={v.intro}>{t.review.ownerNote}</p>
+              <DocumentList docs={docs} m={t} numbers={numbers} canDelete={editable} review />
+              {ownerMayUpload(profile.status) ? (
                 <div className={v.section}>
                   <h3 className={cabinet.cardTitle} style={{ fontSize: "1.1rem" }}>
                     {t.uploadTitle}
@@ -105,7 +107,7 @@ async function Body({ lang }: { lang: Locale }) {
                   </div>
                 </div>
               ) : (
-                <p className={v.intro}>{t.locked}</p>
+                <p className={v.intro}>{t.review.uploadBlocked}</p>
               )}
             </section>
 

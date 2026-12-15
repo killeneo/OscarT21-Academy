@@ -95,7 +95,7 @@ async function Body({ lang }: { lang: Locale }) {
   const docs = kind === "specialist" ? (initial.profileId ? await listDocuments(initial.profileId) : []) : null;
   const documents = docs ? (
     <>
-      <DocumentList docs={docs} m={m.verification} numbers={localeNames[lang].numbers} canDelete={lock === "none"} />
+      <DocumentList docs={docs} m={m.verification} numbers={localeNames[lang].numbers} canDelete={lock === "none"} review />
       {lock === "none" ? <UploadForm m={m.verification} maxDocuments={MAX_DOCUMENTS} /> : <p>{m.verification.locked}</p>}
     </>
   ) : null;

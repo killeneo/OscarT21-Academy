@@ -1,6 +1,8 @@
 # ADR 0002: Qualification documents and moderation
 
 Status: accepted by the product owner (2026-11-23) for the MVP; revisit with the hosting ADR and before launch.
+Amended by ADR 0015 (2026-12-15): every document is its own moderation ticket, approved documents appear on the
+profile, and staff download through short-lived signed links.
 
 ## Context
 

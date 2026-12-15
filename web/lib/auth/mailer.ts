@@ -183,13 +183,15 @@ export function sendNotificationEmail(to: string, lang: Locale, kind: Notificati
   const statusText =
     kind === "verification_decision"
       ? (m.onboarding.statuses[status as keyof typeof m.onboarding.statuses] ?? "")
+      : kind === "document_decision"
+        ? (m.verification.review.statuses[status as keyof typeof m.verification.review.statuses] ?? "")
       : kind === "organization_decision"
         ? (m.organizations.statuses[status as keyof typeof m.organizations.statuses] ?? "")
         : kind === "complaint_decision"
           ? (m.complaints.statuses[status as keyof typeof m.complaints.statuses] ?? "")
           : (m.requests.statuses[status as keyof typeof m.requests.statuses] ?? "");
   const page =
-    kind === "verification_decision" ? "verification" : kind === "organization_decision" ? "organization" : kind === "complaint_decision" ? "complaints" : "requests";
+    kind === "verification_decision" || kind === "document_decision" ? "verification" : kind === "organization_decision" ? "organization" : kind === "complaint_decision" ? "complaints" : "requests";
   // Lesson and diary letters lead to the start page, which lists the lessons (no ids in e-mail).
   const link = kind === "lesson_booked" || kind === "lesson_cancelled" ? `${siteUrl}/${lang}` : kind === "diary_entry" ? `${siteUrl}/${lang}/diary` : `${siteUrl}/${lang}/${page}`;
   const t = e[kind];

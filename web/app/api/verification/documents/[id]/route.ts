@@ -5,15 +5,18 @@ import { attachmentHeader } from "@/lib/verification/files";
 import { deleteDocument, readDocument } from "@/lib/verification/service";
 
 /**
- * Downloads a document: only the owner of the profile or a moderator / administrator; everyone else gets the same
- * 404 as for an unknown id. Always a download (never rendered by the browser), sandboxed and never cached.
+ * Downloads a document: the owner of the profile by session; a moderator / administrator (and, when
+ * PUBLIC_DOCUMENT_DOWNLOADS is on, any signed-in user for an approved document of a published profile) by session
+ * plus a short-lived link signed for them (`?exp=…&sig=…`, ADR 0015). Everyone else gets the same 404 as for an
+ * unknown id. Always a download (never rendered by the browser), sandboxed and never cached.
  */
-export async function GET(_req: Request, ctx: RouteContext<"/api/verification/documents/[id]">) {
+export async function GET(req: Request, ctx: RouteContext<"/api/verification/documents/[id]">) {
   try {
     const user = await getSessionUser();
     if (!user) return fail("unauthorized", 401);
     const { id } = await ctx.params;
-    const doc = await readDocument(user, id);
+    const query = new URL(req.url).searchParams;
+    const doc = await readDocument(user, id, { exp: query.get("exp"), sig: query.get("sig") });
     if (!doc) return fail("not_found", 404);
     return new Response(new Uint8Array(doc.bytes), {
       status: 200,
