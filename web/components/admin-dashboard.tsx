@@ -8,8 +8,10 @@ import {
   completenessPct, parseDashboardQuery, share, type CompletenessSummary, type DashboardQuery,
 } from "@/lib/admin/dashboard-rules";
 import { getMessages, localeNames, type Locale, type Messages } from "@/lib/i18n";
-import { adminOnly, Frame } from "./admin-pages";
+import { adminOnly, Frame, loadAttention, Pager } from "./admin-pages";
+import { ArrowIcon } from "./icons";
 import { ScrollToHash } from "./scroll-to-hash";
+import a from "./admin.module.css";
 import cabinet from "./cabinet.module.css";
 import d from "./dashboard.module.css";
 import requests from "./requests.module.css";
@@ -38,8 +40,8 @@ async function settle<V>(p: Promise<V>): Promise<V | null> {
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={`${cabinet.card} ${d.section}`}>
-      <h2 id={`${id}-title`} className={cabinet.cardTitle}>
+    <section id={id} aria-labelledby={`${id}-title`} className={`${a.panel} ${d.section}`} style={{ marginTop: 0 }}>
+      <h2 id={`${id}-title`} className={a.panelTitle}>
         {title}
       </h2>
       {children}
@@ -70,7 +72,7 @@ function Stats({ items, nf }: { items: [string, number | string][]; nf: Intl.Num
 
 /** A count per value with its share; the bar repeats the share that is also written as a number. */
 function Breakdown({ id, caption, rows, t, nf }: { id: string; caption: string; rows: { label: string; n: number }[]; t: T; nf: Intl.NumberFormat }) {
-  const total = rows.reduce((a, r) => a + r.n, 0);
+  const total = rows.reduce((x, r) => x + r.n, 0);
   return (
     <div className={d.block}>
       <h3 id={id} className={d.caption}>
@@ -162,63 +164,67 @@ function CompletenessTable({ id, caption, fields, s, t, nf }: { id: string; capt
   );
 }
 
-function ActivityTable({ days, t, nf, lang }: { days: ActivityDay[]; t: T; nf: Intl.NumberFormat; lang: Locale }) {
-  const a = t.activity;
+/** Totals for the period, and the day-by-day table folded away (it is long). */
+function ActivityTable({ days, t, nf, lang, showByDay }: { days: ActivityDay[]; t: T; nf: Intl.NumberFormat; lang: Locale; showByDay: string }) {
+  const x = t.activity;
   const cols = ["registrations", "requests", "messages", "lessons", "complaints", "decisions"] as const;
-  const totals = cols.map((c) => [a[c], days.reduce((x, day) => x + day[c], 0)] as [string, number]);
+  const totals = cols.map((c) => [x[c], days.reduce((sum, day) => sum + day[c], 0)] as [string, number]);
   const max = Math.max(1, ...days.map((day) => day.registrations));
   const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium", timeZone: "UTC" });
   return (
     <>
-      <h3 className={d.caption}>{a.totals}</h3>
+      <h3 className={d.caption}>{x.totals}</h3>
       <Stats items={totals} nf={nf} />
-      <h3 id="activity-days" className={d.caption}>
-        {a.byDay}
-      </h3>
-      {/* Keyboard users can scroll the table: the region is focusable and named after its heading. */}
-      <div className={d.scroll} role="region" aria-labelledby="activity-days" tabIndex={0}>
-        <table className={d.table}>
-          <thead>
-            <tr>
-              <th scope="col">{a.date}</th>
-              {cols.map((c) => (
-                <th key={c} scope="col" className={d.num}>
-                  {a[c]}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {[...days].reverse().map((day) => (
-              <tr key={day.day}>
-                <th scope="row">
-                  <time dateTime={day.day}>{date.format(new Date(`${day.day}T00:00:00Z`))}</time>
-                </th>
+      <details className={a.more}>
+        <summary>{showByDay}</summary>
+        <h3 id="activity-days" className={d.caption}>
+          {x.byDay}
+        </h3>
+        {/* Keyboard users can scroll the table: the region is focusable and named after its heading. */}
+        <div className={d.scroll} role="region" aria-labelledby="activity-days" tabIndex={0}>
+          <table className={d.table}>
+            <thead>
+              <tr>
+                <th scope="col">{x.date}</th>
                 {cols.map((c) => (
-                  <td key={c} className={d.num}>
-                    {c === "registrations" ? (
-                      <span className={d.shareCell}>
-                        <span className={d.bar} aria-hidden="true">
-                          <span style={{ width: `${share(day.registrations, max)}%` }} />
-                        </span>
-                        {nf.format(day[c])}
-                      </span>
-                    ) : (
-                      nf.format(day[c])
-                    )}
-                  </td>
+                  <th key={c} scope="col" className={d.num}>
+                    {x[c]}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {[...days].reverse().map((day) => (
+                <tr key={day.day}>
+                  <th scope="row">
+                    <time dateTime={day.day}>{date.format(new Date(`${day.day}T00:00:00Z`))}</time>
+                  </th>
+                  {cols.map((c) => (
+                    <td key={c} className={d.num}>
+                      {c === "registrations" ? (
+                        <span className={d.shareCell}>
+                          <span className={d.bar} aria-hidden="true">
+                            <span style={{ width: `${share(day.registrations, max)}%` }} />
+                          </span>
+                          {nf.format(day[c])}
+                        </span>
+                      ) : (
+                        nf.format(day[c])
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </>
   );
 }
 
-/** Link to the dashboard with the given query, keeping the rest, and jumping to a section. */
-function link(here: string, q: DashboardQuery, change: Partial<DashboardQuery>, anchor: string): string {
+/** Link to a page with the given query, keeping the rest, optionally jumping to a section. */
+function link(here: string, q: DashboardQuery, change: Partial<DashboardQuery>, anchor = ""): string {
   const x = { ...q, ...change };
   const p = new URLSearchParams();
   if (x.period !== 30) p.set("period", String(x.period));
@@ -227,24 +233,124 @@ function link(here: string, q: DashboardQuery, change: Partial<DashboardQuery>, 
   if (x.orgCity) p.set("city", x.orgCity);
   if (x.orgPage > 1) p.set("page", String(x.orgPage));
   const qs = p.toString();
-  return `${here}${qs ? `?${qs}` : ""}#${anchor}`;
+  return `${here}${qs ? `?${qs}` : ""}${anchor ? `#${anchor}` : ""}`;
 }
 
-async function DashboardBody({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) {
+/** The administrator's start page: what waits for a decision, the key figures and recent activity. */
+async function HomeBody({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) {
   const q = parseDashboardQuery(await searchParams);
   const here = `/${lang}/admin`;
   const user = await adminOnly(lang, here);
   const m = getMessages(lang);
   const t = m.admin.dashboard;
+  const p = m.admin.panel;
   const nf = new Intl.NumberFormat(localeNames[lang].numbers);
-  const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium" });
 
-  const [overview, profiles, completeness, activity, orgs, categories] = await Promise.all([
+  const [attention, overview, profiles, activity] = await Promise.all([
+    loadAttention(),
+    settle(getOverview()),
+    settle(getProfileStats()),
+    settle(getActivity(q.period)),
+  ]);
+  const queues = attention
+    ? ([
+        ["specialists", p.attention.specialists, attention.specialists, `/${lang}/moderation`],
+        ["organizations", p.attention.organizations, attention.organizations, `/${lang}/moderation/organizations`],
+        ["complaints", p.attention.complaints, attention.complaints, `/${lang}/moderation/complaints`],
+      ] as const)
+    : null;
+
+  return (
+    <Frame lang={lang} user={user} section="home" m={m}>
+      <Section id="attention" title={p.attention.title}>
+        {queues ? (
+          <ul className={a.tiles} style={{ marginTop: 16 }}>
+            {queues.map(([key, text, n, href]) => (
+              <li key={key}>
+                <a href={href} className={`${a.tile} ${n > 0 ? a.tileWaiting : ""}`}>
+                  <span className={a.tileNumber}>{nf.format(n)}</span>
+                  <span className={a.tileLabel}>{text}</span>
+                  {n > 0 ? (
+                    <span className={a.tileAction}>
+                      {p.attention.open} <ArrowIcon className={a.arrow} />
+                    </span>
+                  ) : (
+                    <span className={a.tileClear}>{p.attention.clear}</span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Failed t={t} />
+        )}
+      </Section>
+
+      <Section id="key" title={p.key.title}>
+        {overview && profiles ? (
+          <dl className={a.figures} style={{ marginTop: 16 }}>
+            {(
+              [
+                [p.key.users, overview.users.total],
+                [p.key.specialists, profiles.specialists.published],
+                [p.key.requests, overview.requests.total],
+                [p.key.active7, overview.sessions.users7d],
+              ] as const
+            ).map(([k, n]) => (
+              <div key={k} className={a.figure}>
+                <dt>{k}</dt>
+                <dd>{nf.format(n)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <Failed t={t} />
+        )}
+      </Section>
+
+      <Section id="activity" title={t.activity.title}>
+        <form method="get" action={`${here}#activity`} className={d.form}>
+          <div className={v.field}>
+            <label htmlFor="dash-period">{t.activity.period}</label>
+            <select id="dash-period" name="period" className={v.input} defaultValue={String(q.period)}>
+              {DASHBOARD_PERIODS.map((x) => (
+                <option key={x} value={x}>
+                  {fill(t.activity.days, { n: x })}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className={requests.primary}>
+            {t.activity.apply}
+          </button>
+        </form>
+        {activity ? <ActivityTable days={activity} t={t} nf={nf} lang={lang} showByDay={p.activityDays} /> : <Failed t={t} />}
+      </Section>
+
+      <a href={`/${lang}/admin/stats`} className={`${a.panel} ${a.next}`}>
+        <span>
+          <span className={a.nextTitle}>{p.statsLink}</span>
+          <span className={a.sub}>{p.statsLinkHint}</span>
+        </span>
+        <ArrowIcon className={a.arrow} />
+      </a>
+      <ScrollToHash />
+    </Frame>
+  );
+}
+
+/** Detailed statistics: users, profiles and how complete they are. Totals only, no personal data. */
+async function StatsBody({ lang }: { lang: Locale }) {
+  const here = `/${lang}/admin/stats`;
+  const user = await adminOnly(lang, here);
+  const m = getMessages(lang);
+  const t = m.admin.dashboard;
+  const nf = new Intl.NumberFormat(localeNames[lang].numbers);
+
+  const [overview, profiles, completeness, categories] = await Promise.all([
     settle(getOverview()),
     settle(getProfileStats()),
     settle(getCompleteness()),
-    settle(getActivity(q.period)),
-    settle(listOrganizations(q)),
     settle(categoryNames()),
   ]);
 
@@ -256,19 +362,16 @@ async function DashboardBody({ lang, searchParams }: { lang: Locale; searchParam
     const names = categories?.get(k);
     return names ? (names[lang] ?? names.ru ?? k) : k;
   };
-  const orgCities = profiles ? profiles.organizations.byCity.map((c) => c.key) : q.orgCity ? [q.orgCity] : [];
   const contents: [string, string][] = [
     ["overview", t.overview.title],
     ["profiles", t.profiles.title],
     ["completeness", t.completeness.title],
-    ["activity", t.activity.title],
-    ["organizations", t.orgs.title],
   ];
 
   return (
-    <Frame lang={lang} user={user} section="dashboard" m={m}>
+    <Frame lang={lang} user={user} section="stats" m={m}>
       <nav aria-label={t.contentsLabel} className={d.contents}>
-        <ul>
+        <ul style={{ margin: 0 }}>
           {contents.map(([id, title]) => (
             <li key={id}>
               <a href={`#${id}`}>{title}</a>
@@ -276,7 +379,6 @@ async function DashboardBody({ lang, searchParams }: { lang: Locale; searchParam
           ))}
         </ul>
       </nav>
-      <p className={v.hint}>{t.privacyNote}</p>
 
       <Section id="overview" title={t.overview.title}>
         {overview ? (
@@ -294,7 +396,6 @@ async function DashboardBody({ lang, searchParams }: { lang: Locale; searchParam
                 [t.overview.complaintsTotal, overview.complaints.total],
                 [t.overview.emailUnverified, overview.users.emailUnverified],
                 [t.overview.noEmail, overview.users.noEmail],
-                [t.overview.courses, t.overview.coursesNone],
               ]}
             />
             <p className={v.hint}>{t.overview.childrenNote}</p>
@@ -380,33 +481,30 @@ async function DashboardBody({ lang, searchParams }: { lang: Locale; searchParam
           <Failed t={t} />
         )}
       </Section>
+      <ScrollToHash />
+    </Frame>
+  );
+}
 
-      <Section id="activity" title={t.activity.title}>
-        <form method="get" action={`${here}#activity`} className={d.form}>
-          <div className={v.field}>
-            <label htmlFor="dash-period">{t.activity.period}</label>
-            <select id="dash-period" name="period" className={v.input} defaultValue={String(q.period)}>
-              {DASHBOARD_PERIODS.map((p) => (
-                <option key={p} value={p}>
-                  {fill(t.activity.days, { n: p })}
-                </option>
-              ))}
-            </select>
-          </div>
-          {q.orgStatus ? <input type="hidden" name="status" value={q.orgStatus} /> : null}
-          {q.orgType ? <input type="hidden" name="type" value={q.orgType} /> : null}
-          {q.orgCity ? <input type="hidden" name="city" value={q.orgCity} /> : null}
-          <button type="submit" className={requests.primary}>
-            {t.activity.apply}
-          </button>
-        </form>
-        {activity ? <ActivityTable days={activity} t={t} nf={nf} lang={lang} /> : <Failed t={t} />}
-      </Section>
+/** Every organization with its status and how complete its profile is. */
+async function OrganizationsBody({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) {
+  const q = parseDashboardQuery(await searchParams);
+  const here = `/${lang}/admin/organizations`;
+  const user = await adminOnly(lang, here);
+  const m = getMessages(lang);
+  const t = m.admin.dashboard;
+  const nf = new Intl.NumberFormat(localeNames[lang].numbers);
+  const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium" });
 
-      <Section id="organizations" title={t.orgs.title}>
-        <p className={d.lead}>{t.orgs.intro}</p>
-        <form method="get" action={`${here}#organizations`} className={d.form} role="search" aria-label={t.orgs.filtersLabel}>
-          {q.period !== 30 ? <input type="hidden" name="period" value={q.period} /> : null}
+  const [profiles, orgs] = await Promise.all([settle(getProfileStats()), settle(listOrganizations(q))]);
+  const none = t.notSpecified;
+  const city = (k: string) => label(m.search.cities, k, none);
+  const orgCities = profiles ? profiles.organizations.byCity.map((c) => c.key) : q.orgCity ? [q.orgCity] : [];
+
+  return (
+    <Frame lang={lang} user={user} section="organizations" m={m}>
+      <form method="get" action={here} className={a.panel} role="search" aria-label={t.orgs.filtersLabel}>
+        <div className={a.filters}>
           <div className={v.field}>
             <label htmlFor="org-status">{t.orgs.status}</label>
             <select id="org-status" name="status" className={v.input} defaultValue={q.orgStatus ?? ""}>
@@ -440,98 +538,85 @@ async function DashboardBody({ lang, searchParams }: { lang: Locale; searchParam
               ))}
             </select>
           </div>
-          <button type="submit" className={requests.primary}>
-            {t.orgs.apply}
-          </button>
-          <a href={link(here, q, { orgStatus: null, orgType: null, orgCity: null, orgPage: 1 }, "organizations")} className={v.link}>
-            {t.orgs.reset}
-          </a>
-        </form>
-        {orgs ? (
-          <>
-            <p className={cabinet.muted} role="status">
+          <div className={a.filterButtons}>
+            <button type="submit" className={requests.primary}>
+              {t.orgs.apply}
+            </button>
+            <a href={here} className={v.link}>
+              {t.orgs.reset}
+            </a>
+          </div>
+        </div>
+      </form>
+
+      {orgs ? (
+        <section className={a.panel} aria-labelledby="org-total">
+          <div className={a.panelHead}>
+            <p id="org-total" className={a.total} role="status">
               {fill(t.orgs.total, { n: nf.format(orgs.total) })}
             </p>
-            {orgs.rows.length === 0 ? (
-              <p className={cabinet.muted}>{t.orgs.empty}</p>
-            ) : (
-              <div className={d.scroll} role="region" aria-labelledby="org-caption" tabIndex={0}>
-                <table className={d.table}>
-                  <caption id="org-caption" className={d.tableCaption}>
-                    {t.orgs.tableCaption}
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t.orgs.name}</th>
-                      <th scope="col">{t.orgs.type}</th>
-                      <th scope="col">{t.orgs.city}</th>
-                      <th scope="col">{t.orgs.status}</th>
-                      <th scope="col" className={d.num}>
-                        {t.orgs.filled}
+            <p className={a.hint}>{t.orgs.intro}</p>
+          </div>
+          {orgs.rows.length === 0 ? (
+            <p className={cabinet.muted}>{t.orgs.empty}</p>
+          ) : (
+            <div className={a.scroll} role="region" aria-labelledby="org-caption" tabIndex={0}>
+              <table className={a.table}>
+                <caption id="org-caption" className="sr-only">
+                  {t.orgs.tableCaption}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t.orgs.name}</th>
+                    <th scope="col">{t.orgs.type}</th>
+                    <th scope="col">{t.orgs.city}</th>
+                    <th scope="col">{t.orgs.status}</th>
+                    <th scope="col" className={d.num}>
+                      {t.orgs.filled}
+                    </th>
+                    <th scope="col">{t.orgs.owner}</th>
+                    <th scope="col">{t.orgs.updated}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orgs.rows.map((o) => (
+                    <tr key={o.id}>
+                      <th scope="row">
+                        <a href={`/${lang}/moderation/organizations/${o.id}`} className={a.name} aria-label={fill(t.orgs.openCase, { name: o.name })}>
+                          {o.name}
+                        </a>
                       </th>
-                      <th scope="col">{t.orgs.owner}</th>
-                      <th scope="col">{t.orgs.updated}</th>
+                      <td>{label(m.onboarding.orgTypes, o.orgType, none)}</td>
+                      <td>{city(o.city)}</td>
+                      <td>
+                        <span className={`${a.chip} ${a.chipMuted}`}>{label(m.organizations.statuses, o.status, none)}</span>
+                      </td>
+                      <td className={d.num}>{fill(t.pct, { n: completenessPct(o.filled, COMPLETENESS_FIELDS.organization) })}</td>
+                      <td>
+                        <a href={`/${lang}/admin/users/${o.ownerId}`} aria-label={fill(t.orgs.ownerCardOf, { name: o.name })}>
+                          {t.orgs.ownerCard}
+                        </a>
+                        {o.ownerStatus === "suspended" ? <span className={`${a.chip} ${a.chipStop}`}> {m.admin.statuses.suspended}</span> : null}
+                      </td>
+                      <td className={a.nowrap}>
+                        <time dateTime={o.updatedAt.toISOString()}>{date.format(o.updatedAt)}</time>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {orgs.rows.map((o) => (
-                      <tr key={o.id}>
-                        <th scope="row">
-                          <a href={`/${lang}/moderation/organizations/${o.id}`} aria-label={fill(t.orgs.openCase, { name: o.name })}>
-                            {o.name}
-                          </a>
-                        </th>
-                        <td>{label(m.onboarding.orgTypes, o.orgType, none)}</td>
-                        <td>{city(o.city)}</td>
-                        <td>{label(m.organizations.statuses, o.status, none)}</td>
-                        <td className={d.num}>{fill(t.pct, { n: completenessPct(o.filled, COMPLETENESS_FIELDS.organization) })}</td>
-                        <td>
-                          <a href={`/${lang}/admin/users/${o.ownerId}`} aria-label={fill(t.orgs.ownerCardOf, { name: o.name })}>
-                            {t.orgs.ownerCard}
-                          </a>
-                          {o.ownerStatus === "suspended" ? <span className={v.badge}> {m.admin.statuses.suspended}</span> : null}
-                        </td>
-                        <td>
-                          <time dateTime={o.updatedAt.toISOString()}>{date.format(o.updatedAt)}</time>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <OrgPager t={t} m={m.admin} page={q.orgPage} total={orgs.total} href={(p) => link(here, q, { orgPage: p }, "organizations")} />
-          </>
-        ) : (
-          <Failed t={t} />
-        )}
-      </Section>
-      <ScrollToHash />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : (
+        <Failed t={t} />
+      )}
+      {orgs ? <Pager m={m.admin} label={t.orgs.pagesLabel} size={ORG_PAGE_SIZE} page={q.orgPage} total={orgs.total} href={(x) => link(here, q, { orgPage: x })} /> : null}
     </Frame>
   );
 }
 
-function OrgPager({ t, m, page, total, href }: { t: T; m: Messages["admin"]; page: number; total: number; href: (p: number) => string }) {
-  const pages = Math.max(1, Math.ceil(total / ORG_PAGE_SIZE));
-  if (pages <= 1) return null;
-  return (
-    <nav aria-label={t.orgs.pagesLabel} className={v.pager}>
-      {page > 1 ? (
-        <a className={v.link} href={href(Math.min(page - 1, pages))}>
-          {m.prev}
-        </a>
-      ) : null}
-      <span>{fill(m.pageOf, { page, pages })}</span>
-      {page < pages ? (
-        <a className={v.link} href={href(page + 1)}>
-          {m.next}
-        </a>
-      ) : null}
-    </nav>
-  );
-}
-
-export const AdminDashboardPage = ({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) => {
+function Page({ lang, children }: { lang: Locale; children: ReactNode }) {
   const m = getMessages(lang);
   return (
     <>
@@ -545,8 +630,27 @@ export const AdminDashboardPage = ({ lang, searchParams }: { lang: Locale; searc
           </p>
         }
       >
-        <DashboardBody lang={lang} searchParams={searchParams} />
+        {children}
       </Suspense>
     </>
   );
-};
+}
+
+export const AdminDashboardPage = ({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) => (
+  <Page lang={lang}>
+    <HomeBody lang={lang} searchParams={searchParams} />
+  </Page>
+);
+
+export const AdminStatsPage = ({ lang }: { lang: Locale }) => (
+  <Page lang={lang}>
+    <StatsBody lang={lang} />
+  </Page>
+);
+
+export const AdminOrganizationsPage = ({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) => (
+  <Page lang={lang}>
+    <OrganizationsBody lang={lang} searchParams={searchParams} />
+  </Page>
+);
+

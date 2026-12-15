@@ -7,7 +7,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/admin">): 
   const { lang } = await params;
   if (!hasLocale(lang)) return {};
   const m = getMessages(lang);
-  return { title: `${m.admin.tabs.dashboard} — ${m.admin.title} — ${m.common.brand}`, robots: { index: false, follow: false } };
+  return { title: `${m.admin.panel.items.home} — ${m.admin.title} — ${m.common.brand}`, robots: { index: false, follow: false } };
 }
 
 /** The administration starts with the dashboard; the role is checked there (administrators only, 404 for others). */

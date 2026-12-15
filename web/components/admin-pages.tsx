@@ -2,18 +2,21 @@ import { isAdmin, isPersonRole } from "@/lib/auth/roles";
 import { accountLabel } from "./role-labels";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { getAttention, type Attention } from "@/lib/admin/dashboard";
 import { listAudit, listCategoriesForAdmin, listUsers } from "@/lib/admin/service";
 import { ADMIN_PAGE_SIZE, CATEGORY_LOCALES, parseUserFilters, ROLE_FILTERS, USER_STATUSES, type UserFilters } from "@/lib/admin/validate";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import { getMessages, localeNames, type Locale, type Messages } from "@/lib/i18n";
 import { AppHeader } from "./app-header";
-import { CategoryForm, UserStatusAction } from "./admin-forms";
+import { CategoryForm } from "./admin-forms";
+import { AdminMenuScroll } from "./admin-menu-scroll";
+import a from "./admin.module.css";
 import cabinet from "./cabinet.module.css";
 import requests from "./requests.module.css";
 import v from "./verification.module.css";
 
 type Query = Record<string, string | string[] | undefined>;
-type Section = "dashboard" | "users" | "categories" | "audit";
+export type AdminSection = "home" | "stats" | "users" | "organizations" | "categories" | "audit";
 const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 
 /**
@@ -27,49 +30,104 @@ export async function adminOnly(lang: Locale, here: string): Promise<SessionUser
   return user;
 }
 
-export function Frame({ lang, user, section, m, children }: { lang: Locale; user: SessionUser; section: Section; m: Messages; children: ReactNode }) {
-  const t = m.admin;
+/** Queue sizes for the menu and the home page; `null` when the query fails (the menu then shows no numbers). */
+export async function loadAttention(): Promise<Attention | null> {
+  try {
+    return await getAttention();
+  } catch (err) {
+    console.error("admin: queue counts failed to load", err instanceof Error ? err.name : "unknown");
+    return null;
+  }
+}
+
+type MenuItem = { key: string; label: string; href: string; current?: boolean; count?: number; moderation?: boolean };
+
+/** The administration menu: grouped links; queues of the moderation section carry how many cases wait. */
+function Menu({ lang, section, m, attention }: { lang: Locale; section: AdminSection; m: Messages; attention: Attention | null }) {
+  const p = m.admin.panel;
+  const own = (s: AdminSection, href: string): MenuItem => ({ key: s, label: p.items[s], href, current: s === section });
+  const groups: [string, MenuItem[]][] = [
+    [p.groups.overview, [own("home", `/${lang}/admin`), own("stats", `/${lang}/admin/stats`)]],
+    [p.groups.people, [own("users", `/${lang}/admin/users`), own("organizations", `/${lang}/admin/organizations`)]],
+    [
+      p.groups.moderation,
+      [
+        { key: "q-spec", label: p.items.specialistQueue, href: `/${lang}/moderation`, count: attention?.specialists, moderation: true },
+        { key: "q-org", label: p.items.orgQueue, href: `/${lang}/moderation/organizations`, count: attention?.organizations, moderation: true },
+        // Complaints are shared with moderators, so they live in the moderation section (ADR 0009).
+        { key: "q-compl", label: p.items.complaints, href: `/${lang}/moderation/complaints`, count: attention?.complaints, moderation: true },
+      ],
+    ],
+    [p.groups.settings, [own("categories", `/${lang}/admin/categories`), own("audit", `/${lang}/admin/audit`)]],
+  ];
+  return (
+    <nav aria-label={p.menuLabel} className={a.menu} data-admin-menu>
+      <div className={a.menuInner} data-admin-menu-strip>
+        {groups.map(([name, items], gi) => (
+          <div key={name} className={a.group}>
+            <p id={`admin-menu-${gi}`} className={a.groupName}>
+              {name}
+            </p>
+            <ul className={a.groupList} aria-labelledby={`admin-menu-${gi}`}>
+              {items.map((it) => (
+                <li key={it.key}>
+                  <a href={it.href} className={a.item} aria-current={it.current ? "page" : undefined}>
+                    {it.label}
+                    {it.moderation ? <span className="sr-only">({p.toModeration})</span> : null}
+                    {it.count ? (
+                      <span className={a.count}>
+                        <span className="sr-only">{fill(p.waiting, { n: it.count })}</span>
+                        <span aria-hidden="true">{it.count > 99 ? "99+" : it.count}</span>
+                      </span>
+                    ) : null}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <AdminMenuScroll />
+    </nav>
+  );
+}
+
+/**
+ * The frame of every administration page: the site header, the administration menu and the page's own heading and
+ * one-line explanation. `title` and `intro` default to the section's.
+ */
+export async function Frame({
+  lang, user, section, m, title, intro, children,
+}: { lang: Locale; user: SessionUser; section: AdminSection; m: Messages; title?: string; intro?: string; children: ReactNode }) {
+  const p = m.admin.panel;
+  const attention = await loadAttention();
   return (
     <>
       <AppHeader lang={lang} brand={m.common.brand} displayName={user.displayName} userId={user.id} account={user} m={m} current="admin" />
       <main id="main" className={cabinet.page}>
-        <header className={cabinet.top}>
+        <div className={a.layout}>
+          <Menu lang={lang} section={section} m={m} attention={attention} />
           <div>
-            <p className={cabinet.eyebrow}>{t.title}</p>
-            <h1 className={cabinet.hello}>{t.tabs[section]}</h1>
-            <p className={cabinet.subtitle}>{t.subtitle}</p>
+            <header className={a.head}>
+              <p className={cabinet.eyebrow}>{m.admin.title}</p>
+              <h1 className={a.title}>{title ?? p.items[section]}</h1>
+              <p className={a.intro}>{intro ?? p.intro[section]}</p>
+            </header>
+            <div className={a.body}>{children}</div>
           </div>
-        </header>
-        <nav aria-label={t.tabsLabel}>
-          <ul className={v.tabs}>
-            {(["dashboard", "users", "categories", "audit"] as const).map((s) => (
-              <li key={s}>
-                <a href={s === "dashboard" ? `/${lang}/admin` : `/${lang}/admin/${s}`} className={v.tab} aria-current={s === section ? "page" : undefined}>
-                  {t.tabs[s]}
-                </a>
-              </li>
-            ))}
-            <li>
-              {/* Complaints are shared with moderators, so they live in the moderation section (ADR 0009). */}
-              <a href={`/${lang}/moderation/complaints`} className={v.tab}>
-                {t.tabs.complaints}
-              </a>
-            </li>
-          </ul>
-        </nav>
-        {children}
+        </div>
       </main>
     </>
   );
 }
 
-function Pager({ m, page, total, href }: { m: Messages["admin"]; page: number; total: number; href: (p: number) => string }) {
-  const pages = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE));
+export function Pager({ m, page, total, href, label, size = ADMIN_PAGE_SIZE }: { m: Messages["admin"]; page: number; total: number; href: (p: number) => string; label?: string; size?: number }) {
+  const pages = Math.max(1, Math.ceil(total / size));
   if (pages <= 1) return null;
   return (
-    <nav aria-label={m.pagesLabel} className={v.pager}>
+    <nav aria-label={label ?? m.pagesLabel} className={v.pager}>
       {page > 1 ? (
-        <a className={v.link} href={href(page - 1)}>
+        <a className={v.link} href={href(Math.min(page - 1, pages))}>
           {m.prev}
         </a>
       ) : null}
@@ -81,6 +139,11 @@ function Pager({ m, page, total, href }: { m: Messages["admin"]; page: number; t
       ) : null}
     </nav>
   );
+}
+
+/** Account status as a chip: the word is always there, the colour only repeats it. */
+export function StatusChip({ m, status }: { m: Messages["admin"]; status: "active" | "suspended" }) {
+  return <span className={`${a.chip} ${status === "suspended" ? a.chipStop : ""}`}>{m.statuses[status]}</span>;
 }
 
 async function UsersBody({ lang, searchParams }: { lang: Locale; searchParams: Promise<Query> }) {
@@ -103,9 +166,9 @@ async function UsersBody({ lang, searchParams }: { lang: Locale; searchParams: P
 
   return (
     <Frame lang={lang} user={user} section="users" m={m}>
-      <form method="get" action={here} className={`${cabinet.card} ${v.section}`} role="search">
-        <div className={v.filters}>
-          <div className={v.field}>
+      <form method="get" action={here} className={a.panel} role="search">
+        <div className={a.filters}>
+          <div className={`${v.field} ${a.grow}`}>
             <label htmlFor="adm-q">{t.users.searchLabel}</label>
             <input id="adm-q" name="q" type="search" className={v.input} defaultValue={f.q} maxLength={80} />
           </div>
@@ -131,64 +194,65 @@ async function UsersBody({ lang, searchParams }: { lang: Locale; searchParams: P
               ))}
             </select>
           </div>
-        </div>
-        <div className={requests.buttons} style={{ marginTop: 16 }}>
-          <button type="submit" className={requests.primary}>
-            {t.users.apply}
-          </button>
-          <a href={here} className={v.link}>
-            {t.users.reset}
-          </a>
+          <div className={a.filterButtons}>
+            <button type="submit" className={requests.primary}>
+              {t.users.apply}
+            </button>
+            <a href={here} className={v.link}>
+              {t.users.reset}
+            </a>
+          </div>
         </div>
       </form>
 
-      <p className={`${cabinet.muted} ${v.section}`} role="status">
-        {fill(t.users.total, { n: total })}
-      </p>
-      <p className={v.hint}>{t.users.adminNote}</p>
-
-      {rows.length === 0 ? (
-        <p className={`${cabinet.muted} ${v.section}`}>{t.users.empty}</p>
-      ) : (
-        <ul className={requests.list}>
-          {rows.map((u) => (
-            <li key={u.id} className={requests.item}>
-              <div className={requests.head}>
-                <p className={requests.who}>
-                  <a href={`${here}/${u.id}`} aria-label={fill(t.userCard.open, { name: u.displayName || u.email || "—" })}>
-                    {u.displayName || u.email || "—"}
-                  </a>
-                </p>
-                <p className={`${requests.status} ${u.status === "suspended" ? requests.statusStop : ""}`}>{t.statuses[u.status]}</p>
-              </div>
-              <dl className={requests.facts}>
-                <div>
-                  <dt>{t.users.email}</dt>
-                  <dd>
-                    {u.email ?? t.users.noEmail}
-                    {u.email && !u.emailVerified ? ` (${t.users.emailUnverified})` : ""}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t.users.role}</dt>
-                  <dd>{accountLabel(m.accountRoles, u)}</dd>
-                </div>
-                <div>
-                  <dt>{t.users.registered}</dt>
-                  <dd>{date.format(u.createdAt)}</dd>
-                </div>
-              </dl>
-              {u.id === user.id ? (
-                <p className={v.hint} style={{ marginTop: 12 }}>
-                  {t.users.you}
-                </p>
-              ) : u.accountKind === "admin" ? null : (
-                <UserStatusAction m={t} userId={u.id} status={u.status} userName={u.displayName || u.email || u.id} />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <section className={a.panel} aria-labelledby="users-total">
+        <div className={a.panelHead}>
+          <p id="users-total" className={a.total} role="status">
+            {fill(t.users.total, { n: total })}
+          </p>
+          <p className={a.hint}>{t.users.adminNote}</p>
+        </div>
+        {rows.length === 0 ? (
+          <p className={cabinet.muted}>{t.users.empty}</p>
+        ) : (
+          <div className={a.scroll} role="region" aria-labelledby="users-total" tabIndex={0}>
+            <table className={a.table}>
+              <thead>
+                <tr>
+                  <th scope="col">{t.panel.table.name}</th>
+                  <th scope="col">{t.users.role}</th>
+                  <th scope="col">{t.users.status}</th>
+                  <th scope="col">{t.users.registered}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((u) => {
+                  const name = u.displayName || u.email || "—";
+                  return (
+                    <tr key={u.id}>
+                      <th scope="row">
+                        <a href={`${here}/${u.id}`} className={a.name} aria-label={fill(t.userCard.open, { name })}>
+                          {name}
+                        </a>
+                        {u.id === user.id ? <span className={a.sub}>{t.users.you}</span> : null}
+                        <span className={a.sub}>
+                          {u.email ?? t.users.noEmail}
+                          {u.email && !u.emailVerified ? ` (${t.users.emailUnverified})` : ""}
+                        </span>
+                      </th>
+                      <td>{accountLabel(m.accountRoles, u)}</td>
+                      <td>
+                        <StatusChip m={t} status={u.status} />
+                      </td>
+                      <td className={a.nowrap}>{date.format(u.createdAt)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
       <Pager m={t} page={f.page} total={total} href={href} />
     </Frame>
   );
@@ -203,34 +267,42 @@ async function CategoriesBody({ lang }: { lang: Locale }) {
 
   return (
     <Frame lang={lang} user={user} section="categories" m={m}>
-      <p className={`${v.intro} ${v.section}`}>{t.categories.intro}</p>
-      <div className={v.two}>
-        <ul className={v.docs}>
+      <details className={a.panel}>
+        <summary className={a.addSummary}>{t.panel.categoriesAdd}</summary>
+        <h2 className="sr-only">{t.categories.createTitle}</h2>
+        <CategoryForm m={t} locales={locales} initial={{ name: {}, sortOrder: (rows.at(-1)?.sortOrder ?? 0) + 10, isActive: true }} />
+      </details>
+
+      <section className={a.panel} aria-labelledby="cat-list">
+        <div className={a.panelHead}>
+          <h2 id="cat-list" className={a.panelTitle}>
+            {t.panel.items.categories}
+          </h2>
+        </div>
+        <p className={a.hint}>{t.categories.intro}</p>
+        <ul className={a.catList} style={{ marginTop: 12 }}>
           {rows.map((c) => (
-            <li key={c.slug} className={cabinet.card}>
+            <li key={c.slug}>
               <details>
-                <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center" }}>
-                  <strong>{c.name[lang] ?? c.name.ru}</strong>
-                  <code>{c.slug}</code>
-                  {!c.isActive ? <span className={v.badge}>{t.categories.hiddenBadge}</span> : null}
-                  <span className={v.hint}>{fill(t.categories.profiles, { n: c.profiles })}</span>
+                <summary className={a.catSummary}>
+                  <span className={a.catName}>{c.name[lang] ?? c.name.ru}</span>
+                  {!c.isActive ? <span className={`${a.chip} ${a.chipMuted}`}>{t.categories.hiddenBadge}</span> : null}
+                  <span className={a.hint}>{fill(t.categories.profiles, { n: c.profiles })}</span>
+                  <span className={a.catEdit} aria-hidden="true">
+                    {t.panel.categoryEdit}
+                  </span>
                 </summary>
-                <div className={v.section}>
+                <div className={a.catForm}>
+                  <p className={a.hint}>
+                    {t.categories.slug}: <code>{c.slug}</code>
+                  </p>
                   <CategoryForm m={t} locales={locales} slug={c.slug} initial={{ name: c.name, sortOrder: c.sortOrder, isActive: c.isActive }} />
                 </div>
               </details>
             </li>
           ))}
         </ul>
-        <section className={cabinet.card} aria-labelledby="cat-new">
-          <h2 id="cat-new" className={cabinet.cardTitle}>
-            {t.categories.createTitle}
-          </h2>
-          <div className={v.section}>
-            <CategoryForm m={t} locales={locales} initial={{ name: {}, sortOrder: (rows.at(-1)?.sortOrder ?? 0) + 10, isActive: true }} />
-          </div>
-        </section>
-      </div>
+      </section>
     </Frame>
   );
 }
@@ -243,38 +315,58 @@ async function AuditBody({ lang, searchParams }: { lang: Locale; searchParams: P
   const m = getMessages(lang);
   const t = m.admin;
   const { rows, total } = await listAudit(page);
-  const date = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "medium", timeStyle: "short" });
-  const actionLabel = (a: string) => {
-    const key = a.replace(".", "_");
-    return Object.hasOwn(t.audit.actions, key) ? t.audit.actions[key as keyof typeof t.audit.actions] : a;
+  const dayFmt = new Intl.DateTimeFormat(localeNames[lang].numbers, { dateStyle: "long" });
+  const timeFmt = new Intl.DateTimeFormat(localeNames[lang].numbers, { timeStyle: "short" });
+  const actionLabel = (x: string) => {
+    const key = x.replace(".", "_");
+    return Object.hasOwn(t.audit.actions, key) ? t.audit.actions[key as keyof typeof t.audit.actions] : x;
   };
   const roleLabel = (k: string | null) => (k && Object.hasOwn(m.accountRoles.kinds, k) ? m.accountRoles.kinds[k as keyof typeof m.accountRoles.kinds] : "");
+  // Rows come newest first, so consecutive rows of one day form one block.
+  const days: { day: string; rows: typeof rows }[] = [];
+  for (const r of rows) {
+    const day = dayFmt.format(r.createdAt);
+    if (days.at(-1)?.day === day) days.at(-1)!.rows.push(r);
+    else days.push({ day, rows: [r] });
+  }
 
   return (
     <Frame lang={lang} user={user} section="audit" m={m}>
-      <p className={`${v.intro} ${v.section}`}>{t.audit.intro}</p>
-      {rows.length === 0 ? (
-        <p className={cabinet.muted}>{t.audit.empty}</p>
-      ) : (
-        <ol className={`${v.history} ${v.section}`}>
-          {rows.map((r) => (
-            <li key={r.id}>
-              <time dateTime={r.createdAt.toISOString()}>{date.format(r.createdAt)}</time> ·{" "}
-              <span className={v.who}>{r.actorName !== null ? `${r.actorName || "—"} (${roleLabel(r.actorRole)})` : t.audit.operator}</span>
-              <p>
-                <strong>{actionLabel(r.action)}</strong>
-                {r.targetName !== null || r.targetEmail !== null ? `: ${r.targetName || r.targetEmail}` : ""}
-                {r.slug ? `: ${r.slug}` : ""}
-              </p>
-              {r.reason ? (
-                <p>
-                  {t.audit.reason}: {r.reason}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      )}
+      <div className={a.panel}>
+        {rows.length === 0 ? (
+          <p className={cabinet.muted}>{t.audit.empty}</p>
+        ) : (
+          days.map((d, i) => (
+            <section key={d.day} className={a.day} aria-labelledby={`audit-day-${i}`}>
+              <h2 id={`audit-day-${i}`} className={a.dayTitle}>
+                {d.day}
+              </h2>
+              <ol className={a.entries}>
+                {d.rows.map((r) => {
+                  const target = r.targetName !== null || r.targetEmail !== null ? r.targetName || r.targetEmail : r.slug;
+                  return (
+                    <li key={r.id} className={a.entry}>
+                      <time dateTime={r.createdAt.toISOString()}>{timeFmt.format(r.createdAt)}</time>
+                      <div>
+                        <p>
+                          <span className={a.entryWhat}>{actionLabel(r.action)}</span>
+                          {target ? `: ${target}` : ""}
+                        </p>
+                        <p className={a.entryMeta}>{r.actorName !== null ? `${r.actorName || "—"}${roleLabel(r.actorRole) ? ` · ${roleLabel(r.actorRole)}` : ""}` : t.audit.operator}</p>
+                        {r.reason ? (
+                          <p className={a.entryReason}>
+                            {t.audit.reason}: {r.reason}
+                          </p>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ))
+        )}
+      </div>
       <Pager m={t} page={page} total={total} href={(p) => (p > 1 ? `${here}?page=${p}` : here)} />
     </Frame>
   );

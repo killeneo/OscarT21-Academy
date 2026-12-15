@@ -271,3 +271,15 @@ export async function categoryNames(): Promise<Map<string, Record<string, string
   const { rows } = await db().query<{ slug: string; name: Record<string, string> }>("SELECT slug, name FROM specialist_categories");
   return new Map(rows.map((r) => [r.slug, r.name]));
 }
+
+/** What waits for a staff decision: the same queues the moderation section opens by default (demo profiles excluded). */
+export type Attention = { specialists: number; organizations: number; complaints: number };
+
+export async function getAttention(): Promise<Attention> {
+  const { rows } = await db().query<Attention>(
+    `SELECT (SELECT count(*) FROM specialist_profiles WHERE verification_status = 'awaiting_moderation' AND NOT is_demo)::int AS specialists,
+            (SELECT count(*) FROM organizations WHERE status = 'pending')::int AS organizations,
+            (SELECT count(*) FROM complaints WHERE status IN ('new', 'in_review'))::int AS complaints`,
+  );
+  return rows[0];
+}
