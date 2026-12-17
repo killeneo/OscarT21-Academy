@@ -1344,7 +1344,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     });
 
     test("the dashboard is the administrators' start page, for administrators only, with aggregates and no e-mail addresses", async () => {
-      const paths = ["/ru/admin", "/ru/admin?period=90&status=pending&type=school&city=tashkent&page=2"];
+      const paths = ["/ru/admin", "/ru/admin?period=90", "/ru/admin/stats", "/ru/admin/organizations?status=pending&type=school&city=tashkent&page=2"];
       for (const path of paths) {
         const anon = await fetch(BASE + path, { redirect: "manual" });
         assert.ok([303, 307, 308].includes(anon.status) || (anon.status === 200 && (await anon.text()).includes("/ru/login")), `${path} anon -> ${anon.status}`);
@@ -1361,10 +1361,14 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       const orgId = (await db.query("SELECT o.id FROM organizations o JOIN users u ON u.id = o.owner_user_id WHERE u.email = $1", [org.email])).rows[0].id;
 
       const admin = await withRole("admin");
-      const html = await (await fetch(`${BASE}/ru/admin?status=draft&type=school&city=tashkent`, { headers: { Cookie: admin.session } })).text();
-      for (const heading of ["Общая статистика", "Профили", "Заполненность профилей", "Активность", "Организации"]) assert.ok(html.includes(heading), heading);
-      assert.ok(html.includes(name) && html.includes(`/ru/moderation/organizations/${orgId}`), "the organization is listed with a link to its card");
-      assert.ok(!html.includes(org.email) && !html.includes(admin.email), "no e-mail addresses on the dashboard");
+      const page = async (path) => (await fetch(BASE + path, { headers: { Cookie: admin.session } })).text();
+      const start = await page("/ru/admin");
+      for (const heading of ["Требует внимания", "Главные цифры", "Активность"]) assert.ok(start.includes(heading), heading);
+      const stats = await page("/ru/admin/stats");
+      for (const heading of ["Общая статистика", "Профили", "Заполненность профилей"]) assert.ok(stats.includes(heading), heading);
+      const orgs = await page("/ru/admin/organizations?status=draft&type=school&city=tashkent");
+      assert.ok(orgs.includes(name) && orgs.includes(`/ru/moderation/organizations/${orgId}`), "the organization is listed with a link to its card");
+      for (const html of [start, stats, orgs]) assert.ok(!html.includes(org.email) && !html.includes(admin.email), "no e-mail addresses on the dashboard pages");
 
       const home = await fetch(`${BASE}/ru`, { headers: { Cookie: admin.session }, redirect: "manual" });
       const location = home.headers.get("location") ?? "";
@@ -1372,8 +1376,10 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
 
       for (const v of ["' OR 1=1--", "-1", "abc", "a".repeat(500), "TASHKENT"]) {
         const q = new URLSearchParams({ period: v, status: v, type: v, city: v, page: v });
-        const res = await fetch(`${BASE}/ru/admin?${q}`, { headers: { Cookie: admin.session } });
-        assert.equal(res.status, 200, v.slice(0, 10));
+        for (const path of ["/ru/admin", "/ru/admin/organizations"]) {
+          const res = await fetch(`${BASE}${path}?${q}`, { headers: { Cookie: admin.session } });
+          assert.equal(res.status, 200, `${path} ${v.slice(0, 10)}`);
+        }
       }
     });
   });
