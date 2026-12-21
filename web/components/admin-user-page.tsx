@@ -3,14 +3,14 @@ import { Suspense } from "react";
 import { getUserCard } from "@/lib/admin/user-card";
 import { complaintsAboutUser, type StaffComplaintRow } from "@/lib/complaints/service";
 import { getMessages, localeNames, type Locale, type Messages } from "@/lib/i18n";
-import { adminOnly, Frame } from "./admin-pages";
+import { adminOnly, Frame, StatusChip } from "./admin-pages";
 import { isProfessional } from "@/lib/auth/roles";
-import { AdminRolesForm, EraseAccountAction } from "./admin-forms";
+import { AdminRolesForm, EraseAccountAction, UserStatusAction } from "./admin-forms";
 import { accountLabel } from "./role-labels";
 import { ArrowIcon } from "./icons";
+import a from "./admin.module.css";
 import cabinet from "./cabinet.module.css";
 import styles from "./complaints.module.css";
-import v from "./verification.module.css";
 
 const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 const pick = <T extends Record<string, string>>(dict: T, key: string): string => (Object.hasOwn(dict, key) ? dict[key as keyof T] : key);
@@ -57,47 +57,55 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
   const nf = new Intl.NumberFormat(localeNames[lang].numbers, { maximumFractionDigits: 0 });
   const s = card.specialist;
 
+  const name = card.displayName || card.email || "—";
   return (
-    <Frame lang={lang} user={admin} section="users" m={m}>
-      <p className={v.section}>
-        <a href={`/${lang}/admin/users`} className={cabinet.linkAll}>
-          {c.back} <ArrowIcon className={cabinet.arrow} />
+    <Frame lang={lang} user={admin} section="users" m={m} title={name} intro={c.accessNote}>
+      <p>
+        <a href={`/${lang}/admin/users`} className={a.back}>
+          <ArrowIcon className={a.backArrow} /> {c.back}
         </a>
       </p>
-      <section className={styles.card} aria-labelledby="user-account">
-        <h2 id="user-account">{card.displayName || card.email || "—"}</h2>
-        <p className={styles.hint}>{c.accessNote}</p>
-        <dl className={styles.facts}>
-          <dt>{t.users.email}</dt>
-          <dd>
-            {card.email ?? t.users.noEmail}
-            {card.email && !card.emailVerified ? ` (${t.users.emailUnverified})` : ""}
-          </dd>
-          <dt>{t.users.role}</dt>
-          <dd>{accountLabel(m.accountRoles, card)}</dd>
-          <dt>{t.users.status}</dt>
-          <dd>{t.statuses[card.status]}</dd>
-          <dt>{t.users.registered}</dt>
-          <dd>{date.format(card.createdAt)}</dd>
-          <dt>{c.locale}</dt>
-          <dd>{card.locale ?? "ru"}</dd>
+      <section className={a.panel} aria-labelledby="user-account">
+        <div className={a.cardHead}>
+          <h2 id="user-account" className={a.panelTitle}>
+            {c.title}
+          </h2>
+          <StatusChip m={t} status={card.status} />
+        </div>
+        <dl className={a.facts}>
+          <div>
+            <dt>{t.users.email}</dt>
+            <dd>
+              {card.email ?? t.users.noEmail}
+              {card.email && !card.emailVerified ? ` (${t.users.emailUnverified})` : ""}
+            </dd>
+          </div>
+          <div>
+            <dt>{t.users.role}</dt>
+            <dd>{accountLabel(m.accountRoles, card)}</dd>
+          </div>
+          <div>
+            <dt>{t.users.registered}</dt>
+            <dd>{date.format(card.createdAt)}</dd>
+          </div>
+          <div>
+            <dt>{c.locale}</dt>
+            <dd>{card.locale ?? "ru"}</dd>
+          </div>
         </dl>
-        {card.status === "suspended" && card.accountKind !== "admin" && card.id !== admin.id ? (
-          <EraseAccountAction m={t} userId={card.id} userName={card.displayName || card.email || ""} listHref={`/${lang}/admin/users`} />
-        ) : null}
       </section>
 
       {card.accountKind === "person" && card.id !== admin.id ? (
-        <section className={styles.card} aria-labelledby="user-roles">
-          <h2 id="user-roles">{t.userRoles.title}</h2>
+        <section className={`${a.panel} ${a.stack}`} aria-labelledby="user-roles">
+          <h2 id="user-roles" className={a.panelTitle}>{t.userRoles.title}</h2>
           <p className={styles.hint}>{t.userRoles.intro}</p>
           <AdminRolesForm m={t} roleTexts={m.accountRoles} roleErrors={m.rolesSettings.errors} userId={card.id} initial={card.roles} />
         </section>
       ) : null}
 
       {card.parent ? (
-        <section className={styles.card} aria-labelledby="user-parent">
-          <h2 id="user-parent">{c.parentTitle}</h2>
+        <section className={`${a.panel} ${a.stack}`} aria-labelledby="user-parent">
+          <h2 id="user-parent" className={a.panelTitle}>{c.parentTitle}</h2>
           <dl className={styles.facts}>
             <dt>{c.children}</dt>
             <dd>{card.parent.children}</dd>
@@ -109,8 +117,8 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
       ) : null}
 
       {isProfessional(card) ? (
-        <section className={styles.card} aria-labelledby="user-specialist">
-          <h2 id="user-specialist">{c.specialistTitle}</h2>
+        <section className={`${a.panel} ${a.stack}`} aria-labelledby="user-specialist">
+          <h2 id="user-specialist" className={a.panelTitle}>{c.specialistTitle}</h2>
           {s ? (
             <>
               <dl className={styles.facts}>
@@ -160,8 +168,8 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
       ) : null}
 
       {card.organization ? (
-        <section className={styles.card} aria-labelledby="user-org">
-          <h2 id="user-org">{c.organizationTitle}</h2>
+        <section className={`${a.panel} ${a.stack}`} aria-labelledby="user-org">
+          <h2 id="user-org" className={a.panelTitle}>{c.organizationTitle}</h2>
           <dl className={styles.facts}>
             <dt>{c.publicName}</dt>
             <dd>{card.organization.name}</dd>
@@ -176,11 +184,30 @@ async function Body({ lang, id }: { lang: Locale; id: Promise<string> }) {
         </section>
       ) : null}
 
-      <section className={styles.card} aria-labelledby="user-complaints">
-        <h2 id="user-complaints">{c.complaintsTitle}</h2>
+      <section className={`${a.panel} ${a.stack}`} aria-labelledby="user-complaints">
+        <h2 id="user-complaints" className={a.panelTitle}>{c.complaintsTitle}</h2>
         <ComplaintList lang={lang} rows={complaints.against} m={m} title={c.complaintsAgainst} empty={c.none} />
         <ComplaintList lang={lang} rows={complaints.filed} m={m} title={c.complaintsFiled} empty={c.none} />
         <p className={styles.hint}>{fill(c.limitNote, { n: 20 })}</p>
+      </section>
+
+      <section className={`${a.panel} ${a.stack} ${a.danger}`} aria-labelledby="user-danger">
+        <h2 id="user-danger" className={a.panelTitle}>
+          {t.panel.danger.title}
+        </h2>
+        {card.id === admin.id ? (
+          <p className={a.hint}>{t.panel.danger.self}</p>
+        ) : card.accountKind === "admin" ? (
+          <p className={a.hint}>{t.panel.danger.admin}</p>
+        ) : (
+          <>
+            <p className={a.hint}>{t.panel.danger.intro}</p>
+            <div className={a.dangerActions}>
+              <UserStatusAction m={t} userId={card.id} status={card.status} userName={name} />
+              {card.status === "suspended" ? <EraseAccountAction m={t} userId={card.id} userName={card.displayName || card.email || ""} listHref={`/${lang}/admin/users`} /> : null}
+            </div>
+          </>
+        )}
       </section>
     </Frame>
   );
