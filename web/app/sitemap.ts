@@ -1,19 +1,10 @@
 import type { MetadataRoute } from "next";
-import { defaultLocale, locales } from "@/lib/i18n";
+import { defaultLocale } from "@/lib/i18n";
 import { siteUrl } from "@/lib/site";
 
-// One entry per language page; each lists all language alternates (hreflang) incl. x-default.
+// Only the default-language home page: the other language versions are `noindex` (see app/[lang]/layout.tsx),
+// so a search for the site shows one result, not one per language.
 // lastModified is omitted on purpose: a build-time date would be misleading without real content dates.
 export default function sitemap(): MetadataRoute.Sitemap {
-  const languages = {
-    ...Object.fromEntries(locales.map((l) => [l, `${siteUrl}/${l}`])),
-    "x-default": `${siteUrl}/${defaultLocale}`,
-  };
-
-  return locales.map((lang) => ({
-    url: `${siteUrl}/${lang}`,
-    changeFrequency: "weekly",
-    priority: lang === defaultLocale ? 1 : 0.9,
-    alternates: { languages },
-  }));
+  return [{ url: `${siteUrl}/${defaultLocale}`, changeFrequency: "weekly", priority: 1 }];
 }

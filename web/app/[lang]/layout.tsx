@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Manrope, Unbounded } from "next/font/google";
 import { A11yPanel } from "@/components/a11y-panel";
 import { BetaBanner } from "@/components/beta-banner";
-import { getMessages, hasLocale, localeNames, locales } from "@/lib/i18n";
+import { defaultLocale, getMessages, hasLocale, localeNames, locales } from "@/lib/i18n";
 import { siteUrl } from "@/lib/site";
 import "../globals.css";
 
@@ -37,13 +37,12 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     metadataBase: new URL(siteUrl),
     title: m.meta.title,
     description: m.meta.description,
-    alternates: {
-      canonical: `/${lang}`,
-      languages: {
-        ...Object.fromEntries(locales.map((l) => [localeNames[l].html, `/${l}`])),
-        "x-default": "/ru",
-      },
-    },
+    // Search shows the site once: only the default-language home page is indexed. The other language versions
+    // work as usual (the language switcher links to them) but ask not to be indexed, so a search for the site
+    // does not list one result per language. Pages below set their own `robots` and override this.
+    ...(lang === defaultLocale
+      ? { alternates: { canonical: `/${lang}` } }
+      : { robots: { index: false, follow: true } }),
     openGraph: {
       title: m.meta.title,
       description: m.meta.description,

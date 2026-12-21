@@ -89,10 +89,22 @@ describe("crawler files (HTTP)", { skip: !up && "server not reachable" }, () => 
     assert.match(body, /Sitemap: \S+\/sitemap\.xml/);
   });
 
-  test("the sitemap lists only the public language home pages", async () => {
+  test("search shows the site once: only the Russian home page is in the sitemap and indexed", async () => {
     const body = await (await fetch(`${BASE}/sitemap.xml`)).text();
     const urls = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((x) => new URL(x[1]).pathname);
-    assert.deepEqual(urls.sort(), Object.keys(LOCALES).map((l) => `/${l}`).sort());
+    assert.deepEqual(urls, ["/ru"]);
+    assert.doesNotMatch(body, /hreflang/);
+    for (const l of Object.keys(LOCALES)) {
+      const html = await (await fetch(`${BASE}/${l}`)).text();
+      assert.doesNotMatch(html, /rel="alternate" hrefLang=/, `${l}: no language alternates`);
+      if (l === "ru") {
+        assert.match(html, /<link rel="canonical" href="[^"]*\/ru"\/>/);
+        assert.doesNotMatch(html, /<meta name="robots"/);
+      } else {
+        assert.match(html, /<meta name="robots" content="noindex, follow"\/>/, `${l}: not indexed`);
+        assert.doesNotMatch(html, /rel="canonical"/, `${l}: no canonical next to noindex`);
+      }
+    }
   });
 
   test("the home page has structured data and a share image; private pages stay out of the index", async () => {
