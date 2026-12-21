@@ -3,9 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import type { SessionUser } from "@/lib/auth/session";
 import { getSessionUser } from "@/lib/auth/session";
-import { getMessages, localeNames, type Locale } from "@/lib/i18n";
+import { getMessages, localeNames, type Locale, type Messages } from "@/lib/i18n";
 import { listCategories } from "@/lib/search/specialists";
-import { moderationCase, moderationQueue, QUEUE_PAGE_SIZE, QUEUE_STATUSES, type QueueStatus } from "@/lib/verification/service";
+import { downloadUrl } from "@/lib/verification/download-token";
+import { moderationCase, moderationQueue, QUEUE_PAGE_SIZE, QUEUE_STATUSES, type ModerationCase, type QueueStatus } from "@/lib/verification/service";
 import { moderationActions } from "@/lib/verification/state";
 import { AppHeader } from "./app-header";
 import { ArrowIcon } from "./icons";
@@ -23,7 +24,7 @@ const fill = (tpl: string, vars: Record<string, string | number>) => tpl.replace
  * Server-side gate for every moderation page: signed-out visitors go to log in; everyone who is not a moderator or
  * administrator gets the same 404 as for a page that does not exist.
  */
-async function staffOnly(lang: Locale, here: string): Promise<SessionUser> {
+export async function staffOnly(lang: Locale, here: string): Promise<SessionUser> {
   const user = await getSessionUser().catch(() => null);
   if (!user) redirect(`/${lang}/login?next=${encodeURIComponent(here)}`);
   if (!isStaff(user)) notFound();
@@ -139,22 +140,12 @@ async function QueueBody({ lang, searchParams }: { lang: Locale; searchParams: P
   );
 }
 
-async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<string> }) {
-  const id = await idPromise;
-  const here = `/${lang}/moderation/${encodeURIComponent(id)}`;
-  const user = await staffOnly(lang, here);
-  const c = await moderationCase(id);
-  // Nobody decides on their own profile: it looks like an unknown one.
-  if (!c || c.profile.ownerId === user.id) notFound();
-
-  const m = getMessages(lang);
+/** The profile and questionnaire a moderator sees next to a decision (profile case and document ticket). */
+export function profileFacts(c: ModerationCase, lang: Locale, m: Messages, categories: Awaited<ReturnType<typeof listCategories>>): [string, string][] {
   const t = m.moderation;
-  const categories = await listCategories({ includeHidden: true });
-  const cat = categories.find((x) => x.slug === c.profile.category);
-  const numbers = localeNames[lang].numbers;
-  const date = new Intl.DateTimeFormat(numbers, { dateStyle: "medium", timeStyle: "short" });
   const p = c.profile;
-  const fields: [string, string][] = [
+  const cat = categories.find((x) => x.slug === p.category);
+  return [
     [t.fields.displayName, p.displayName],
     [t.fields.category, cat ? (cat.name[lang] ?? cat.name.ru) : p.category],
     [t.fields.city, m.search.cities[p.city as keyof typeof m.search.cities] ?? p.city],
@@ -169,6 +160,25 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
     [m.profile.details.birthYear, p.birthYear === null ? "" : String(p.birthYear)],
     [m.onboarding.gender.legend, p.gender === "male" || p.gender === "female" ? m.onboarding.gender[p.gender] : ""],
   ];
+}
+
+async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<string> }) {
+  const id = await idPromise;
+  const here = `/${lang}/moderation/${encodeURIComponent(id)}`;
+  const user = await staffOnly(lang, here);
+  const c = await moderationCase(id);
+  // Nobody decides on their own profile: it looks like an unknown one.
+  if (!c || c.profile.ownerId === user.id) notFound();
+
+  const m = getMessages(lang);
+  const t = m.moderation;
+  const categories = await listCategories({ includeHidden: true });
+  const numbers = localeNames[lang].numbers;
+  const date = new Intl.DateTimeFormat(numbers, { dateStyle: "medium", timeStyle: "short" });
+  const p = c.profile;
+  const fields = profileFacts(c, lang, m, categories);
+  // Staff download through short-lived links signed for this moderator (ADR 0015).
+  const urls = Object.fromEntries(c.documents.map((d) => [d.id, downloadUrl(d.id, user.id)]));
 
   return (
     <>
@@ -220,7 +230,7 @@ async function CaseBody({ lang, id: idPromise }: { lang: Locale; id: Promise<str
                 {t.docsTitle}
               </h2>
               <p className={v.intro}>{t.docsNote}</p>
-              {c.documents.length === 0 ? <p className={v.intro}>{t.docsEmpty}</p> : <DocumentList docs={c.documents} m={m.verification} numbers={numbers} canDelete={false} />}
+              {c.documents.length === 0 ? <p className={v.intro}>{t.docsEmpty}</p> : <DocumentList docs={c.documents} m={m.verification} numbers={numbers} canDelete={false} review urls={urls} />}
             </section>
           </div>
 

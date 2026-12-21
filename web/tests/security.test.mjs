@@ -1013,6 +1013,15 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     const profileRow = async (id) => (await db.query("SELECT verification_status, is_published FROM specialist_profiles WHERE id = $1", [id])).rows[0];
     const decide = (id, body, cookie, origin) => post(`/api/moderation/specialists/${id}`, body, { cookie, origin });
     const looksMissing = async (res) => res.status === 404 || (res.status === 200 && (await res.text()).includes("This page could not be found"));
+    const decideDoc = (id, body, cookie, origin) => post(`/api/moderation/documents/${id}`, body, { cookie, origin });
+    const docRow = async (id) => (await db.query("SELECT review_status, review_reason FROM verification_documents WHERE id = $1", [id])).rows[0];
+    const ticketHtml = async (id, cookie) => (await fetch(`${BASE}/ru/moderation/documents/${id}`, { headers: { Cookie: cookie } })).text();
+    /** The short-lived signed download link a ticket page gives its moderator (ADR 0015). */
+    const signedLink = async (id, cookie) => {
+      const href = (await ticketHtml(id, cookie)).match(new RegExp(`href="(/api/verification/documents/${id}\\?exp=\\d+&amp;sig=[A-Za-z0-9_-]+)"`))?.[1];
+      assert.ok(href, "the ticket page has a signed download link");
+      return href.replace(/&amp;/g, "&");
+    };
 
     test("uploads need a session, the specialist role, a same-origin request and an own profile", async () => {
       assert.equal((await upload(null, pdf())).status, 401);
@@ -1067,7 +1076,16 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal((await download(id)).status, 401);
       for (const bad of ["00000000-0000-4000-8000-000000000000", "abc", "..%2F..%2Fetc%2Fpasswd"]) assert.equal((await download(bad, spec.session)).status, 404, bad);
       const mod = await moderator();
-      assert.equal((await download(id, mod.session)).status, 200);
+      assert.equal((await download(id, mod.session)).status, 404, "staff need a signed link");
+      const link = await signedLink(id, mod.session);
+      assert.equal((await fetch(BASE + link, { headers: { Cookie: mod.session } })).status, 200);
+      assert.equal((await fetch(BASE + link)).status, 401, "the link alone is not enough");
+      const otherMod = await moderator();
+      assert.equal((await fetch(BASE + link, { headers: { Cookie: otherMod.session } })).status, 404, "a link is signed for one viewer");
+      assert.equal((await fetch(BASE + link.replace(/sig=(.)/, (_, c) => `sig=${c === "A" ? "B" : "A"}`), { headers: { Cookie: mod.session } })).status, 404, "a forged signature");
+      const expired = link.replace(/exp=\d+/, `exp=${Math.floor(Date.now() / 1000) - 1}`);
+      assert.equal((await fetch(BASE + expired, { headers: { Cookie: mod.session } })).status, 404, "an expired link");
+      assert.equal((await fetch(BASE + link, { headers: { Cookie: other.session } })).status, 404, "a non-staff user with a staff link");
       const views = await db.query("SELECT actor_user_id FROM document_access_log WHERE document_id = $1 AND action = 'view'", [id]);
       assert.equal(views.rowCount, 2, "owner + moderator; refused reads are not served");
 
@@ -1082,7 +1100,7 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       assert.equal((await db.query("SELECT 1 FROM document_access_log WHERE document_id = $1 AND action = 'delete'", [id])).rowCount, 1, "the log outlives the document");
     });
 
-    test("sending runs the pre-check; afterwards the questionnaire basis and the documents are locked", async () => {
+    test("sending runs the pre-check; afterwards the questionnaire basis and approved documents are locked", async () => {
       const spec = await specialist({ qualification: "" });
       await upload(spec.session, png(), { kind: "certificate" });
       const refused = await post("/api/verification/submit", {}, { cookie: spec.session });
@@ -1101,9 +1119,16 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
       ]);
 
       assert.equal((await post("/api/verification/submit", {}, { cookie: spec.session })).status, 409, "not twice");
-      assert.equal((await upload(spec.session, pdf())).status, 409, "no uploads in review");
+      // Each document is its own ticket (ADR 0015): more can be added in review without touching the profile status.
+      const extra = await upload(spec.session, pdf());
+      assert.equal(extra.status, 201, "uploads stay open in review");
+      assert.equal((await profileRow(spec.profileId)).verification_status, "awaiting_moderation");
+      const mod = await moderator();
+      assert.equal((await decideDoc(docId, { action: "approve" }, mod.session)).status, 200);
       const del = await fetch(`${BASE}/api/verification/documents/${docId}`, { method: "DELETE", headers: { Origin: BASE, Cookie: spec.session } });
-      assert.equal(del.status, 409, "no deletions in review");
+      assert.equal(del.status, 409, "an approved document cannot be deleted in review");
+      const delPending = await fetch(`${BASE}/api/verification/documents/${extra.json.id}`, { method: "DELETE", headers: { Origin: BASE, Cookie: spec.session } });
+      assert.equal(delPending.status, 200, "a pending one can");
       await post("/api/profile/onboarding", { ...spec.p, education: "Changed", qualification: "Changed", headline: "New headline" }, { cookie: spec.session });
       const row = (await db.query("SELECT education, qualification, headline FROM specialist_profiles WHERE id = $1", [spec.profileId])).rows[0];
       assert.deepEqual(row, { education: "TSPU, 2015", qualification: "ABA course", headline: "New headline" });
@@ -1157,7 +1182,8 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
     test("moderation pages are for staff only and never show contact data", async () => {
       const spec = await submitted();
       const parent = await register();
-      for (const path of ["/ru/moderation", `/ru/moderation/${spec.profileId}`]) {
+      const docId = (await db.query("SELECT id FROM verification_documents WHERE specialist_profile_id = $1", [spec.profileId])).rows[0].id;
+      for (const path of ["/ru/moderation", `/ru/moderation/${spec.profileId}`, "/ru/moderation/documents", `/ru/moderation/documents/${docId}`]) {
         const anon = await fetch(BASE + path, { redirect: "manual" });
         assert.ok([303, 307, 308].includes(anon.status) || (anon.status === 200 && (await anon.text()).includes("/ru/login")), `${path} anon -> ${anon.status}`);
         assert.ok(await looksMissing(await fetch(BASE + path, { headers: { Cookie: parent.session } })), `${path} parent`);
@@ -1178,6 +1204,103 @@ describe("security (black-box)", { skip: !up || !db ? "server or database not re
         db.query("UPDATE specialist_profiles SET is_published = true WHERE id = $1", [spec.profileId]),
         (err) => err.code === "23514",
       );
+    });
+
+    test("each upload is a pending ticket in the moderators' queue; opening it is logged", async () => {
+      const spec = await specialist();
+      const id = (await upload(spec.session, pdf(), { name: "Диплом Тестова.pdf" })).json.id;
+      assert.deepEqual(await docRow(id), { review_status: "pending", review_reason: "" });
+      const created = await db.query("SELECT from_status, to_status FROM document_review_events WHERE document_id = $1", [id]);
+      assert.deepEqual(created.rows, [{ from_status: null, to_status: "pending" }]);
+
+      const mod = await moderator();
+      const queue = await (await fetch(`${BASE}/ru/moderation/documents?status=pending&page=1`, { headers: { Cookie: mod.session } })).text();
+      // Oldest first, so look through the pages until the new ticket shows up.
+      let found = queue.includes(`/ru/moderation/documents/${id}`);
+      for (let page = 2; !found && page <= 50; page++) {
+        const html = await (await fetch(`${BASE}/ru/moderation/documents?status=pending&page=${page}`, { headers: { Cookie: mod.session } })).text();
+        if (!html.includes("/ru/moderation/documents/")) break;
+        found = html.includes(`/ru/moderation/documents/${id}`);
+      }
+      assert.ok(found, "the ticket is listed with a link to review it");
+      assert.ok(queue.includes("Рассмотреть"));
+
+      const html = await ticketHtml(id, mod.session);
+      assert.ok(html.includes(spec.name) && html.includes("TSPU, 2015") && html.includes("Диплом Тестова.pdf"), "profile, questionnaire and document side by side");
+      assert.ok(html.includes("Подтвердить"));
+      assert.ok(!html.includes(spec.email), "no e-mail on the ticket");
+      const opened = await db.query("SELECT actor_user_id FROM document_access_log WHERE document_id = $1 AND action = 'review_open'", [id]);
+      assert.equal(opened.rowCount, 1);
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/moderation/documents/00000000-0000-4000-8000-000000000000`, { headers: { Cookie: mod.session } })));
+      for (const who of [spec, await register()]) assert.ok(!(await ticketHtml(id, who.session)).includes('aria-labelledby="ticket-doc"'), "not for non-staff");
+    });
+
+    test("only staff decide on a document, never on their own; rejecting needs a reason; every decision is recorded", async () => {
+      const spec = await specialist();
+      const id = (await upload(spec.session, pdf())).json.id;
+      const parent = await register();
+      assert.equal((await decideDoc(id, { action: "approve" })).status, 401);
+      assert.equal((await decideDoc(id, { action: "approve" }, parent.session)).status, 404);
+      assert.equal((await decideDoc(id, { action: "approve" }, spec.session)).status, 404, "the owner cannot approve");
+      const mod = await moderator();
+      assert.equal((await decideDoc(id, { action: "approve" }, mod.session, "https://evil.example")).status, 403);
+      assert.equal((await decideDoc(id, { action: "publish" }, mod.session)).status, 400);
+      assert.equal((await decideDoc(id, { action: "reject", reason: "  " }, mod.session)).json?.error?.code, "reason_required");
+      assert.equal((await decideDoc(id, { action: "reject", reason: "x".repeat(1001) }, mod.session)).status, 400);
+      assert.equal((await decideDoc(id, { action: "revoke", reason: "x" }, mod.session)).status, 409, "nothing to revoke yet");
+      assert.equal((await decideDoc("not-a-uuid", { action: "approve" }, mod.session)).status, 404);
+      assert.equal((await docRow(id)).review_status, "pending");
+
+      const ok = await decideDoc(id, { action: "approve", review_status: "rejected" }, mod.session);
+      assert.equal(ok.status, 200, ok.text);
+      assert.deepEqual(await docRow(id), { review_status: "approved", review_reason: "" });
+      assert.equal((await decideDoc(id, { action: "approve" }, mod.session)).status, 409, "not twice");
+      const modId = (await db.query("SELECT id FROM users WHERE email = $1", [mod.email])).rows[0].id;
+      const ownerId = (await db.query("SELECT id FROM users WHERE email = $1", [spec.email])).rows[0].id;
+      const audit = await db.query("SELECT actor_user_id, target_user_id, details FROM audit_events WHERE action = 'document.approve' AND details ->> 'documentId' = $1", [id]);
+      assert.equal(audit.rowCount, 1);
+      assert.deepEqual([audit.rows[0].actor_user_id, audit.rows[0].target_user_id, audit.rows[0].details.to], [modId, ownerId, "approved"]);
+      const note = await db.query("SELECT status FROM notifications WHERE user_id = $1 AND kind = 'document_decision' AND entity_id = $2", [ownerId, id]);
+      assert.deepEqual(note.rows, [{ status: "approved" }]);
+
+      const reason = "Скан нечитаемый: загрузите <b>цветную</b> копию";
+      assert.equal((await decideDoc(id, { action: "revoke", reason }, mod.session)).status, 200);
+      assert.deepEqual(await docRow(id), { review_status: "rejected", review_reason: reason });
+      const history = await db.query("SELECT from_status, to_status, actor_user_id FROM document_review_events WHERE document_id = $1 ORDER BY id", [id]);
+      assert.deepEqual(history.rows.map((h) => `${h.from_status}>${h.to_status}`), ["null>pending", "pending>approved", "approved>rejected"]);
+      const own = await (await fetch(`${BASE}/ru/verification`, { headers: { Cookie: spec.session } })).text();
+      assert.ok(own.includes("Скан нечитаемый: загрузите &lt;b&gt;цветную&lt;/b&gt; копию"), "the owner reads the reason, escaped");
+
+      // A specialist who later becomes a moderator cannot see or decide on their own document.
+      const turncoat = await specialist();
+      const own2 = (await upload(turncoat.session, pdf())).json.id;
+      await db.query("UPDATE users SET account_kind = 'moderator' WHERE email = $1", [turncoat.email]);
+      assert.equal((await decideDoc(own2, { action: "approve" }, turncoat.session)).status, 404);
+      assert.ok(await looksMissing(await fetch(`${BASE}/ru/moderation/documents/${own2}`, { headers: { Cookie: turncoat.session } })));
+      assert.ok(!(await ticketHtml(own2, turncoat.session)).includes('aria-labelledby="ticket-doc"'), "the ticket is not rendered for its owner");
+      assert.ok((await ticketHtml(own2, mod.session)).includes('aria-labelledby="ticket-doc"'), "another moderator can");
+    });
+
+    test("only approved documents appear on the profile, with the verified badge and (by default) no download", async () => {
+      const spec = await submitted();
+      const mod = await moderator();
+      assert.equal((await decide(spec.profileId, { action: "approve" }, mod.session)).status, 200);
+      const [first] = (await db.query("SELECT id FROM verification_documents WHERE specialist_profile_id = $1", [spec.profileId])).rows;
+      const second = (await upload(spec.session, pdf(), { name: "Сертификат АВА.pdf", kind: "certificate" })).json.id;
+      const parent = await register();
+      const profile = async () => (await fetch(`${BASE}/ru/specialists/${spec.profileId}`, { headers: { Cookie: parent.session } })).text();
+
+      let html = await profile();
+      assert.ok(!html.includes("Проверенные документы") && !html.includes("Сертификат АВА"), "nothing before a decision");
+      assert.equal((await decideDoc(second, { action: "approve" }, mod.session)).status, 200);
+      assert.equal((await decideDoc(first.id, { action: "reject", reason: "Не тот документ" }, mod.session)).status, 200);
+      html = await profile();
+      assert.ok(html.includes("Проверенные документы") && html.includes("Сертификат АВА") && html.includes("Проверено"));
+      assert.ok(!html.includes(">diploma<"), "the rejected one stays hidden");
+      if (process.env.PUBLIC_DOCUMENT_DOWNLOADS !== "true") {
+        assert.ok(!html.includes(`/api/verification/documents/${second}`), "title and badge only: no download link");
+        assert.equal((await download(second, parent.session)).status, 404);
+      }
     });
   });
 
